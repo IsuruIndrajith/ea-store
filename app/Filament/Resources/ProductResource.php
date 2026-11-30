@@ -21,8 +21,11 @@ use Filament\Tables\Table;
 class ProductResource extends Resource
 {
     protected static ?string $model = Product::class;
+
     protected static ?string $navigationIcon = 'heroicon-o-document-text';
+
     protected static ?string $navigationLabel = 'EA Content';
+
     protected static ?string $modelLabel = 'EA';
 
     public static function form(Form $form): Form
@@ -47,7 +50,7 @@ class ProductResource extends Resource
                             ->label('Product Description (Markdown)')
                             ->helperText('Use the image button (📎) to upload images. They save to /images/eas/{slug}/content/ automatically.')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug . '/content')
+                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/content')
                             ->columnSpanFull(),
                     ]),
 
@@ -78,7 +81,7 @@ class ProductResource extends Resource
                                     ->image()
                                     ->imagePreviewHeight('120')
                                     ->disk('ea_images')
-                                    ->directory(fn ($record) => ($record?->slug ?? 'unknown') . '/gallery')
+                                    ->directory(fn ($record) => ($record?->slug ?? 'unknown').'/gallery')
                                     ->visibility('public')
                                     ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                                     ->columnSpan(1),
@@ -104,17 +107,17 @@ class ProductResource extends Resource
                         MarkdownEditor::make('sr_seo_introduction')
                             ->label('Introduction')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
                             ->columnSpanFull(),
                         MarkdownEditor::make('sr_customization_guidance')
                             ->label('Customization Guidance')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
                             ->columnSpanFull(),
                         MarkdownEditor::make('sr_final_verdict')
                             ->label('Final Verdict')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
                             ->columnSpanFull(),
                     ]),
 
@@ -149,7 +152,7 @@ class ProductResource extends Resource
     {
         return [
             'index' => Pages\ListProducts::route('/'),
-            'edit'  => Pages\EditProduct::route('/{record}/edit'),
+            'edit' => Pages\EditProduct::route('/{record}/edit'),
         ];
     }
 }

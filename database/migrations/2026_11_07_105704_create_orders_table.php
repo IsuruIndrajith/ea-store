@@ -13,12 +13,12 @@ return new class extends Migration
     {
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
-$table->foreignId('user_id')->constrained()->cascadeOnDelete();
-$table->string('status')->default('pending'); // pending | paid
-$table->unsignedInteger('total_cents');
-$table->string('stripe_session_id')->nullable()->unique();
-$table->timestamp('paid_at')->nullable();
-$table->timestamps();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->string('status')->default('pending'); // pending | paid
+            $table->unsignedInteger('total_cents');
+            $table->string('stripe_session_id')->nullable()->unique();
+            $table->timestamp('paid_at')->nullable();
+            $table->timestamps();
         });
     }
 

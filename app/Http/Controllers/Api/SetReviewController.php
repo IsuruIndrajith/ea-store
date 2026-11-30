@@ -29,7 +29,7 @@ class SetReviewController extends Controller
         $key = (string) config('services.ea_store.internal_key');
         $isInternal = $key !== '' && hash_equals($key, (string) $request->header('X-Internal-Key', ''));
         $previewSecret = config('services.ea_store.preview_secret', '');
-        $isPreview     = $previewSecret !== '' && hash_equals($previewSecret, (string) $request->query('preview_token', ''));
+        $isPreview = $previewSecret !== '' && hash_equals($previewSecret, (string) $request->query('preview_token', ''));
 
         $query = SetReview::where('slug', $slug);
 

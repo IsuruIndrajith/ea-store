@@ -23,7 +23,7 @@ class ProductController extends Controller
 
     public function show(Request $request, string $slug): ProductResource
     {
-        $secret  = config('services.ea_store.preview_secret', '');
+        $secret = config('services.ea_store.preview_secret', '');
         $preview = $secret !== '' && hash_equals($secret, (string) $request->query('preview_token', ''));
 
         $product = Product::query()

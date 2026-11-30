@@ -21,12 +21,12 @@ class EditSetReview extends EditRecord
         $ct = $data['content'] ?? [];
 
         // Plain string/markdown fields
-        $data['seo_introduction']             = $ct['seo_introduction'] ?? '';
-        $data['customization_guidance']       = $ct['customization_guidance'] ?? '';
-        $data['customization_cautions']       = $ct['customization_cautions'] ?? '';
+        $data['seo_introduction'] = $ct['seo_introduction'] ?? '';
+        $data['customization_guidance'] = $ct['customization_guidance'] ?? '';
+        $data['customization_cautions'] = $ct['customization_cautions'] ?? '';
         $data['config_strengths_limitations'] = $ct['config_strengths_limitations'] ?? '';
-        $data['final_verdict']                = $ct['final_verdict'] ?? '';
-        $data['risk_disclaimer']              = $ct['risk_disclaimer'] ?? '';
+        $data['final_verdict'] = $ct['final_verdict'] ?? '';
+        $data['risk_disclaimer'] = $ct['risk_disclaimer'] ?? '';
 
         // who_should_use: AI may send an array of strings — join to one string per line
         $wsu = $ct['who_should_use'] ?? '';
@@ -35,9 +35,9 @@ class EditSetReview extends EditRecord
             : (string) $wsu;
 
         // Array repeater fields
-        $data['set_files']      = $ct['set_files']      ?? [];
+        $data['set_files'] = $ct['set_files'] ?? [];
         $data['load_set_steps'] = $ct['load_set_steps'] ?? [];
-        $data['faqs']           = $ct['faqs']           ?? [];
+        $data['faqs'] = $ct['faqs'] ?? [];
 
         // Thumbnail — derive filename from stored URL
         if (! empty($data['thumbnail_url'])) {
@@ -77,7 +77,7 @@ class EditSetReview extends EditRecord
 
         // Thumbnail
         if (! empty($data['thumbnail_file'])) {
-            $data['thumbnail_url'] = '/images/eas/' . ltrim($data['thumbnail_file'], '/');
+            $data['thumbnail_url'] = '/images/eas/'.ltrim($data['thumbnail_file'], '/');
         }
         unset($data['thumbnail_file']);
 

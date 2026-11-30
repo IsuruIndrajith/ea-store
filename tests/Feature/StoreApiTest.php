@@ -22,16 +22,16 @@ class StoreApiTest extends TestCase
         $this->seed(ProductSeeder::class);
 
         $product = Product::create([
-            'name'             => 'Gold Titan MT5',
-            'slug'             => 'gold-titan-mt5',
-            'version'          => 'v1.0',
-            'platform'         => 'MT5',
-            'price_cents'      => 84900,
+            'name' => 'Gold Titan MT5',
+            'slug' => 'gold-titan-mt5',
+            'version' => 'v1.0',
+            'platform' => 'MT5',
+            'price_cents' => 84900,
             'sale_price_cents' => 4999,
-            'is_active'        => true,
-            'file_path'        => null,
-            'description'      => 'Gold EA for MT5.',
-            'market'           => 'XAUUSD',
+            'is_active' => true,
+            'file_path' => null,
+            'description' => 'Gold EA for MT5.',
+            'market' => 'XAUUSD',
         ]);
         foreach (['gold-ea', 'forex-ea', 'low-drawdown'] as $slug) {
             $product->categories()->attach(Category::where('slug', $slug)->value('id'));
