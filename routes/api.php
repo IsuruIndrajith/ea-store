@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\CheckoutClickController;
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\LicenseDownloadController;
 use App\Http\Controllers\Api\ProductController;
@@ -20,6 +21,7 @@ Route::middleware('internal.api')->group(function () {
 
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{slug}', [ProductController::class, 'show']);
+Route::post('/products/{slug}/buy-click', [CheckoutClickController::class, 'store'])->middleware('throttle:10,1');
 Route::get('/set-reviews', [SetReviewController::class, 'index']);
 Route::get('/set-reviews/{slug}', [SetReviewController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);
