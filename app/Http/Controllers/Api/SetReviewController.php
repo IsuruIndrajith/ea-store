@@ -15,7 +15,9 @@ class SetReviewController extends Controller
         $query = SetReview::query()->where('is_published', true);
 
         // Allow internal preview of unpublished reviews
-        if ($request->header('X-Internal-Key') === config('services.ea_store.internal_key')) {
+        $key = (string) config('services.ea_store.internal_key');
+        $isInternal = $key !== '' && hash_equals($key, (string) $request->header('X-Internal-Key', ''));
+        if ($isInternal) {
             $query = SetReview::query();
         }
 
@@ -24,7 +26,8 @@ class SetReviewController extends Controller
 
     public function show(Request $request, string $slug): SetReviewResource
     {
-        $isInternal = $request->header('X-Internal-Key') === config('services.ea_store.internal_key');
+        $key = (string) config('services.ea_store.internal_key');
+        $isInternal = $key !== '' && hash_equals($key, (string) $request->header('X-Internal-Key', ''));
         $previewSecret = config('services.ea_store.preview_secret', '');
         $isPreview     = $previewSecret !== '' && hash_equals($previewSecret, (string) $request->query('preview_token', ''));
 

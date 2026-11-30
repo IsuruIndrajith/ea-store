@@ -10,7 +10,7 @@ class InternalApiKey
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $key = env('INTERNAL_API_KEY');
+        $key = (string) config('services.ea_store.internal_key');
 
         if (! $key || $request->bearerToken() !== $key) {
             return response()->json(['message' => 'Unauthorized.'], 401);

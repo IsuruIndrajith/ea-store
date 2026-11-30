@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 /**
  * Golden Path: ea-store side — stages 4, 6, 8 plus negative/resilience tests.
- * Auth: internal.api middleware reads env('INTERNAL_API_KEY') directly.
+ * Auth: internal.api middleware reads config('services.ea_store.internal_key').
  */
 class GoldenPathStoreTest extends TestCase
 {
@@ -19,16 +19,12 @@ class GoldenPathStoreTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Set the internal API key the middleware will accept
-        $_ENV['INTERNAL_API_KEY']    = self::INTERNAL_KEY;
-        $_SERVER['INTERNAL_API_KEY'] = self::INTERNAL_KEY;
-        putenv('INTERNAL_API_KEY=' . self::INTERNAL_KEY);
+        config(['services.ea_store.internal_key' => self::INTERNAL_KEY]);
     }
 
     protected function tearDown(): void
     {
-        putenv('INTERNAL_API_KEY');
-        unset($_ENV['INTERNAL_API_KEY'], $_SERVER['INTERNAL_API_KEY']);
+        config(['services.ea_store.internal_key' => '']);
         parent::tearDown();
     }
 
