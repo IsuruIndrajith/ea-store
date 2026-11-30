@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -33,30 +34,30 @@ class GoldenPathStoreTest extends TestCase
     private function qaPayload(array $overrides = []): array
     {
         return array_merge([
-            'slug'              => 'qa-test-ea-001-v10',
-            'name'              => 'QA Test EA 001',
-            'version'           => 'v1.0',
-            'platform'          => 'MT5',
-            'market'            => 'XAUUSD',
-            'categories'        => ['gold-ea', 'forex-ea'],
-            'price_cents'       => 9900,
-            'sale_price_cents'  => 4900,
-            'description'       => 'Fully automated gold EA for MT5.',
-            'meta_title'        => 'QA Test EA 001 — Best Gold EA',
-            'meta_description'  => 'QA Test EA 001 is a gold EA for MT5.',
-            'features'          => ['Automated trading', 'Risk management'],
-            'is_active'         => true,
-            'extended'          => [
+            'slug' => 'qa-test-ea-001-v10',
+            'name' => 'QA Test EA 001',
+            'version' => 'v1.0',
+            'platform' => 'MT5',
+            'market' => 'XAUUSD',
+            'categories' => ['gold-ea', 'forex-ea'],
+            'price_cents' => 9900,
+            'sale_price_cents' => 4900,
+            'description' => 'Fully automated gold EA for MT5.',
+            'meta_title' => 'QA Test EA 001 — Best Gold EA',
+            'meta_description' => 'QA Test EA 001 is a gold EA for MT5.',
+            'features' => ['Automated trading', 'Risk management'],
+            'is_active' => true,
+            'extended' => [
                 'description_md' => '## QA Test EA 001\n\nGreat EA.',
-                'faqs'           => [
+                'faqs' => [
                     ['question' => 'Does it work on MT4?', 'answer' => 'No, MT5 only.'],
                 ],
-                'images'         => [],
+                'images' => [],
             ],
         ], $overrides);
     }
 
-    private function syncQa(array $overrides = []): \Illuminate\Testing\TestResponse
+    private function syncQa(array $overrides = []): TestResponse
     {
         return $this->withToken(self::INTERNAL_KEY)
             ->postJson('/api/internal/products/sync', $this->qaPayload($overrides));
@@ -67,14 +68,14 @@ class GoldenPathStoreTest extends TestCase
     public function test_stage4_inactive_product_excluded_from_public_listing(): void
     {
         Product::create([
-            'name'             => 'QA Test EA 001',
-            'slug'             => 'qa-test-ea-001-v10',
-            'platform'         => 'MT5',
-            'market'           => 'XAUUSD',
-            'description'      => 'Test.',
-            'price_cents'      => 9900,
+            'name' => 'QA Test EA 001',
+            'slug' => 'qa-test-ea-001-v10',
+            'platform' => 'MT5',
+            'market' => 'XAUUSD',
+            'description' => 'Test.',
+            'price_cents' => 9900,
             'sale_price_cents' => 4900,
-            'is_active'        => false,
+            'is_active' => false,
         ]);
 
         $this->getJson('/api/products')
@@ -238,7 +239,7 @@ class GoldenPathStoreTest extends TestCase
     public function test_negative_emoji_and_multibyte_round_trip(): void
     {
         $this->syncQa([
-            'name'        => 'Gold EA 🥇 & <best>',
+            'name' => 'Gold EA 🥇 & <best>',
             'description' => '日本語テスト',
         ])->assertSuccessful();
 

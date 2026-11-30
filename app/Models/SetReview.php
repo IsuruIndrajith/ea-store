@@ -12,7 +12,7 @@ class SetReview extends Model
     protected function casts(): array
     {
         return [
-            'content'      => 'array',
+            'content' => 'array',
             'is_published' => 'boolean',
         ];
     }

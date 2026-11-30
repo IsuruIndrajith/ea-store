@@ -20,8 +20,8 @@ class SetReviewContractTest extends TestCase
     {
         parent::setUp();
         config(['services.ea_store.internal_key' => self::INTERNAL_KEY]);
-        putenv('INTERNAL_API_KEY=' . self::INTERNAL_KEY);
-        $_ENV['INTERNAL_API_KEY']    = self::INTERNAL_KEY;
+        putenv('INTERNAL_API_KEY='.self::INTERNAL_KEY);
+        $_ENV['INTERNAL_API_KEY'] = self::INTERNAL_KEY;
         $_SERVER['INTERNAL_API_KEY'] = self::INTERNAL_KEY;
     }
 
@@ -40,7 +40,7 @@ class SetReviewContractTest extends TestCase
             ->postJson('/api/internal/set-reviews/sync', [
                 'product_slug' => 'test-ea-v10',
                 'is_published' => true,
-                'meta_title'   => 'Test EA Settings Guide',
+                'meta_title' => 'Test EA Settings Guide',
             ]);
 
         $response->assertSuccessful();
@@ -66,7 +66,7 @@ class SetReviewContractTest extends TestCase
         $this->postJson('/api/internal/set-reviews/sync', [
             'product_slug' => 'test-ea-v10',
         ])
-        ->assertStatus(401);
+            ->assertStatus(401);
     }
 
     public function test_set_review_sync_idempotent_on_reimport(): void
@@ -87,7 +87,7 @@ class SetReviewContractTest extends TestCase
     {
         SetReview::create([
             'product_slug' => 'draft-ea-v10',
-            'slug'         => 'draft-ea-v10-settings-guide',
+            'slug' => 'draft-ea-v10-settings-guide',
             'is_published' => false,
         ]);
 
@@ -101,9 +101,9 @@ class SetReviewContractTest extends TestCase
     {
         SetReview::create([
             'product_slug' => 'draft-ea-v10',
-            'slug'         => 'draft-ea-v10-settings-guide',
+            'slug' => 'draft-ea-v10-settings-guide',
             'is_published' => false,
-            'meta_title'   => 'Draft EA Settings Guide',
+            'meta_title' => 'Draft EA Settings Guide',
         ]);
 
         $this->withHeaders(['X-Internal-Key' => self::INTERNAL_KEY])
@@ -116,7 +116,7 @@ class SetReviewContractTest extends TestCase
     {
         SetReview::create([
             'product_slug' => 'live-ea-v10',
-            'slug'         => 'live-ea-v10-settings-guide',
+            'slug' => 'live-ea-v10-settings-guide',
             'is_published' => true,
         ]);
 

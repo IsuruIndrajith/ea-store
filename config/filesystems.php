@@ -50,7 +50,7 @@ return [
         'ea_images' => [
             'driver' => 'local',
             'root' => public_path('images/eas'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/') . '/images/eas',
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/images/eas',
             'visibility' => 'public',
             'throw' => false,
         ],

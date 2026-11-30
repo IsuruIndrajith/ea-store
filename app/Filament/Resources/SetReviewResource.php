@@ -22,9 +22,13 @@ use Filament\Tables\Table;
 class SetReviewResource extends Resource
 {
     protected static ?string $model = SetReview::class;
+
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-list';
+
     protected static ?string $navigationLabel = 'Setting Reviews';
+
     protected static ?string $modelLabel = 'Setting Review';
+
     protected static ?string $pluralModelLabel = 'Setting Reviews';
 
     public static function form(Form $form): Form
@@ -71,7 +75,7 @@ class SetReviewResource extends Resource
                             ->image()
                             ->imagePreviewHeight('200')
                             ->disk('ea_images')
-                            ->directory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->directory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->visibility('public')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->columnSpanFull(),
@@ -83,7 +87,7 @@ class SetReviewResource extends Resource
                         MarkdownEditor::make('seo_introduction')
                             ->label('Introduction')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->columnSpanFull(),
                     ]),
 
@@ -101,7 +105,7 @@ class SetReviewResource extends Resource
                                 MarkdownEditor::make('body_md')
                                     ->label('Configuration Guide')
                                     ->fileAttachmentsDisk('ea_images')
-                                    ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                                    ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                                     ->columnSpanFull(),
                             ])
                             ->addActionLabel('Add set file')
@@ -125,7 +129,7 @@ class SetReviewResource extends Resource
                                 MarkdownEditor::make('steps')
                                     ->label('Steps')
                                     ->fileAttachmentsDisk('ea_images')
-                                    ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                                    ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                                     ->columnSpanFull(),
                             ])
                             ->addActionLabel('Add platform')
@@ -140,17 +144,17 @@ class SetReviewResource extends Resource
                         MarkdownEditor::make('customization_guidance')
                             ->label('Customization Guidance')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->columnSpanFull(),
                         MarkdownEditor::make('customization_cautions')
                             ->label('Cautions')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->columnSpanFull(),
                         MarkdownEditor::make('config_strengths_limitations')
                             ->label('Strengths & Limitations')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->columnSpanFull(),
                         Textarea::make('who_should_use')
                             ->label('Who Should Use This')
@@ -186,7 +190,7 @@ class SetReviewResource extends Resource
                         MarkdownEditor::make('final_verdict')
                             ->label('Final Verdict')
                             ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown') . '/set-review')
+                            ->fileAttachmentsDirectory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->columnSpanFull(),
                         Textarea::make('risk_disclaimer')
                             ->label('Risk Disclaimer')
@@ -208,7 +212,7 @@ class SetReviewResource extends Resource
                 TextColumn::make('h1')->label('Title')->searchable()->limit(50)->weight('bold'),
                 TextColumn::make('product_slug')->label('EA')->searchable()->color('gray')->size('sm'),
                 TextColumn::make('slug')->label('URL slug')->color('primary')->size('sm')
-                    ->formatStateUsing(fn ($state) => '/blog/' . $state),
+                    ->formatStateUsing(fn ($state) => '/blog/'.$state),
                 IconColumn::make('is_published')->label('Live')->boolean(),
             ])
             ->defaultSort('updated_at', 'desc')
@@ -221,7 +225,7 @@ class SetReviewResource extends Resource
     {
         return [
             'index' => Pages\ListSetReviews::route('/'),
-            'edit'  => Pages\EditSetReview::route('/{record}/edit'),
+            'edit' => Pages\EditSetReview::route('/{record}/edit'),
         ];
     }
 }

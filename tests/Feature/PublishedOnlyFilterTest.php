@@ -13,14 +13,14 @@ class PublishedOnlyFilterTest extends TestCase
     private function product(string $slug, bool $isActive): Product
     {
         return Product::create([
-            'name'             => $slug,
-            'slug'             => $slug,
-            'platform'         => 'MT5',
-            'market'           => 'XAUUSD',
-            'description'      => 'Test product.',
-            'price_cents'      => 10000,
+            'name' => $slug,
+            'slug' => $slug,
+            'platform' => 'MT5',
+            'market' => 'XAUUSD',
+            'description' => 'Test product.',
+            'price_cents' => 10000,
             'sale_price_cents' => 4999,
-            'is_active'        => $isActive,
+            'is_active' => $isActive,
         ]);
     }
 
