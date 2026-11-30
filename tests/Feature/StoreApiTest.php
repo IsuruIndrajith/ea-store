@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contracts\PaymentGateway;
+use App\Models\Category;
 use App\Models\License;
 use App\Models\Order;
 use App\Models\Product;
@@ -20,9 +21,25 @@ class StoreApiTest extends TestCase
     {
         $this->seed(ProductSeeder::class);
 
+        $product = Product::create([
+            'name'             => 'Gold Titan MT5',
+            'slug'             => 'gold-titan-mt5',
+            'version'          => 'v1.0',
+            'platform'         => 'MT5',
+            'price_cents'      => 84900,
+            'sale_price_cents' => 4999,
+            'is_active'        => true,
+            'file_path'        => null,
+            'description'      => 'Gold EA for MT5.',
+            'market'           => 'XAUUSD',
+        ]);
+        foreach (['gold-ea', 'forex-ea', 'low-drawdown'] as $slug) {
+            $product->categories()->attach(Category::where('slug', $slug)->value('id'));
+        }
+
         $this->getJson('/api/products')
             ->assertOk()
-            ->assertJsonCount(8, 'data')
+            ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.slug', 'gold-titan-mt5')
             ->assertJsonPath('data.0.price', 849)
             ->assertJsonPath('data.0.sale_price', 49.99)

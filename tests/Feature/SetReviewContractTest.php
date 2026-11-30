@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SetReview;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Contract tests for stages 6.8–6.10 from TEST_PLAN.md.
+ * Tests POST /api/internal/set-reviews/sync and GET /api/set-reviews/{slug}.
+ */
+class SetReviewContractTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const INTERNAL_KEY = 'test-internal-key-set-review';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.ea_store.internal_key' => self::INTERNAL_KEY]);
+        putenv('INTERNAL_API_KEY=' . self::INTERNAL_KEY);
+        $_ENV['INTERNAL_API_KEY']    = self::INTERNAL_KEY;
+        $_SERVER['INTERNAL_API_KEY'] = self::INTERNAL_KEY;
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('INTERNAL_API_KEY');
+        unset($_ENV['INTERNAL_API_KEY'], $_SERVER['INTERNAL_API_KEY']);
+        parent::tearDown();
+    }
+
+    // ─── Stage 6.8: POST /api/internal/set-reviews/sync upserts ─────────────
+
+    public function test_set_review_sync_with_valid_token_upserts_record(): void
+    {
+        $response = $this->withToken(self::INTERNAL_KEY)
+            ->postJson('/api/internal/set-reviews/sync', [
+                'product_slug' => 'test-ea-v10',
+                'is_published' => true,
+                'meta_title'   => 'Test EA Settings Guide',
+            ]);
+
+        $response->assertSuccessful();
+        $response->assertJsonPath('data.slug', 'test-ea-v10-settings-guide');
+        $this->assertDatabaseHas('set_reviews', [
+            'product_slug' => 'test-ea-v10',
+            'is_published' => true,
+        ]);
+    }
+
+    public function test_set_review_sync_missing_product_slug_returns_422(): void
+    {
+        $this->withToken(self::INTERNAL_KEY)
+            ->postJson('/api/internal/set-reviews/sync', [
+                'is_published' => true,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['product_slug']);
+    }
+
+    public function test_set_review_sync_without_token_returns_401(): void
+    {
+        $this->postJson('/api/internal/set-reviews/sync', [
+            'product_slug' => 'test-ea-v10',
+        ])
+        ->assertStatus(401);
+    }
+
+    public function test_set_review_sync_idempotent_on_reimport(): void
+    {
+        $payload = ['product_slug' => 'gold-ea-v10', 'meta_title' => 'First', 'is_published' => false];
+
+        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', $payload)->assertSuccessful();
+        $payload['meta_title'] = 'Second';
+        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', $payload)->assertSuccessful();
+
+        $this->assertSame(1, SetReview::where('product_slug', 'gold-ea-v10')->count());
+        $this->assertSame('Second', SetReview::where('product_slug', 'gold-ea-v10')->value('meta_title'));
+    }
+
+    // ─── Stage 6.9: GET /api/set-reviews/{slug} unpublished → 404 ───────────
+
+    public function test_get_set_review_returns_404_for_unpublished_without_token(): void
+    {
+        SetReview::create([
+            'product_slug' => 'draft-ea-v10',
+            'slug'         => 'draft-ea-v10-settings-guide',
+            'is_published' => false,
+        ]);
+
+        $this->getJson('/api/set-reviews/draft-ea-v10-settings-guide')
+            ->assertStatus(404);
+    }
+
+    // ─── Stage 6.10: GET /api/set-reviews/{slug} with X-Internal-Key → 200 ──
+
+    public function test_get_set_review_returns_200_with_internal_key_header(): void
+    {
+        SetReview::create([
+            'product_slug' => 'draft-ea-v10',
+            'slug'         => 'draft-ea-v10-settings-guide',
+            'is_published' => false,
+            'meta_title'   => 'Draft EA Settings Guide',
+        ]);
+
+        $this->withHeaders(['X-Internal-Key' => self::INTERNAL_KEY])
+            ->getJson('/api/set-reviews/draft-ea-v10-settings-guide')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'draft-ea-v10-settings-guide');
+    }
+
+    public function test_get_set_review_returns_200_for_published_without_key(): void
+    {
+        SetReview::create([
+            'product_slug' => 'live-ea-v10',
+            'slug'         => 'live-ea-v10-settings-guide',
+            'is_published' => true,
+        ]);
+
+        $this->getJson('/api/set-reviews/live-ea-v10-settings-guide')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'live-ea-v10-settings-guide');
+    }
+}

@@ -25,7 +25,8 @@ class SetReviewController extends Controller
     public function show(Request $request, string $slug): SetReviewResource
     {
         $isInternal = $request->header('X-Internal-Key') === config('services.ea_store.internal_key');
-        $isPreview  = $request->query('preview_token') === env('INTERNAL_API_KEY');
+        $previewSecret = config('services.ea_store.preview_secret', '');
+        $isPreview     = $previewSecret !== '' && hash_equals($previewSecret, (string) $request->query('preview_token', ''));
 
         $query = SetReview::where('slug', $slug);
 

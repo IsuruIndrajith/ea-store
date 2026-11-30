@@ -23,7 +23,8 @@ class ProductController extends Controller
 
     public function show(Request $request, string $slug): ProductResource
     {
-        $preview = $request->query('preview_token') === env('INTERNAL_API_KEY');
+        $secret  = config('services.ea_store.preview_secret', '');
+        $preview = $secret !== '' && hash_equals($secret, (string) $request->query('preview_token', ''));
 
         $product = Product::query()
             ->when(! $preview, fn ($q) => $q->where('is_active', true))

@@ -42,4 +42,9 @@ return [
     ],
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:8080'),
 
+    'ea_store' => [
+        'internal_key'   => env('INTERNAL_API_KEY'),
+        'preview_secret' => env('PREVIEW_SECRET'),
+    ],
+
 ];
