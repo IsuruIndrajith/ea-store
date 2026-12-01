@@ -5,9 +5,12 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CheckoutClickController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\CurrencyPairController;
+use App\Http\Controllers\Api\EaCategoryController;
 use App\Http\Controllers\Api\LicenseDownloadController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductSyncController;
+use App\Http\Controllers\Api\ProductTaxonomyController;
 use App\Http\Controllers\Api\SetReviewController;
 use App\Http\Controllers\Api\SetReviewSyncController;
 use App\Http\Controllers\Api\StripeWebhookController;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 // Internal sync endpoints (EA Hub → EA Store)
 Route::middleware('internal.api')->group(function () {
     Route::post('/internal/products/sync', ProductSyncController::class);
+    Route::post('/internal/products/{slug}/taxonomy', ProductTaxonomyController::class);
     Route::post('/internal/set-reviews/sync', SetReviewSyncController::class);
 });
 
@@ -25,6 +29,8 @@ Route::post('/products/{slug}/buy-click', [CheckoutClickController::class, 'stor
 Route::get('/set-reviews', [SetReviewController::class, 'index']);
 Route::get('/set-reviews/{slug}', [SetReviewController::class, 'show']);
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/ea-categories', [EaCategoryController::class, 'index']);
+Route::get('/currency-pairs', [CurrencyPairController::class, 'index']);
 
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');

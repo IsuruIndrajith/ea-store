@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\TaxonomySync;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProductSyncController extends Controller
 {
@@ -39,7 +41,18 @@ class ProductSyncController extends Controller
             'set_review_data' => ['nullable', 'array'],
             'checkout_product_id' => ['nullable', 'string', 'max:20'],
             'checkout_variation_id' => ['nullable', 'string', 'max:20'],
-        ]);
+        ] + TaxonomySync::RULES);
+
+        TaxonomySync::validate($data);
+
+        return DB::transaction(fn () => $this->store($data));
+    }
+
+    private function store(array $data): ProductResource
+    {
+        $existing = Product::where('slug', $data['slug'])->first();
+        $locked = $existing?->locked_fields ?? [];
+        $skipped = [];
 
         $updateData = [
             'name' => $data['name'],
@@ -54,13 +67,10 @@ class ProductSyncController extends Controller
             'description' => $data['description'] ?? null,
             'meta_title' => $data['meta_title'] ?? null,
             'meta_description' => $data['meta_description'] ?? null,
-            'short_description' => $data['short_description'] ?? null,
             'features' => $data['features'] ?? [],
             'vendor_url' => $data['vendor_url'] ?? null,
             'myfxbook_link' => $data['myfxbook_link'] ?? null,
             'is_active' => $data['is_active'] ?? true,
-            'thumbnail_url' => $data['thumbnail_url'] ?? null,
-            'extended' => $data['extended'] ?? null,
             'set_review_data' => $data['set_review_data'] ?? null,
         ];
 
@@ -72,6 +82,36 @@ class ProductSyncController extends Controller
         if (array_key_exists('checkout_variation_id', $data)) {
             $updateData['checkout_variation_id'] = $data['checkout_variation_id'];
         }
+
+        // Editor-owned fields: written only when present in the payload and not locked.
+        foreach (['short_description', 'thumbnail_url'] as $key) {
+            if (! array_key_exists($key, $data)) {
+                continue;
+            }
+            if (in_array($key, $locked, true)) {
+                $skipped[] = $key;
+            } else {
+                $updateData[$key] = $data[$key];
+            }
+        }
+
+        // extended: payload replaces it, except locked sub-keys keep their stored value.
+        $extended = $data['extended'] ?? null;
+        $stored = $existing?->extended ?? [];
+        foreach (['description_md', 'images', 'short_description'] as $sub) {
+            $lockKey = $sub === 'short_description' ? 'short_description' : "extended.$sub";
+            if (! in_array($lockKey, $locked, true)) {
+                continue;
+            }
+            if (is_array($extended) && array_key_exists($sub, $extended)) {
+                $skipped[] = $lockKey;
+            }
+            unset($extended[$sub]);
+            if (array_key_exists($sub, $stored)) {
+                $extended[$sub] = $stored[$sub];
+            }
+        }
+        $updateData['extended'] = $extended ?: null;
 
         $product = Product::updateOrCreate(
             ['slug' => $data['slug']],
@@ -89,6 +129,11 @@ class ProductSyncController extends Controller
             $product->categories()->sync($categoryIds);
         }
 
-        return new ProductResource($product->load('categories'));
+        $result = TaxonomySync::apply($product, $data, $locked);
+
+        return (new ProductResource($product->load('categories', 'eaCategories', 'currencyPairs')))->additional([
+            'skipped_locked' => array_values(array_unique(array_merge($skipped, $result['skipped_locked']))),
+            'created_inactive' => $result['created_inactive'],
+        ]);
     }
 }
