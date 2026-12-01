@@ -210,4 +210,39 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertFalse(EaCategoryResource::canCreate());
         $this->assertFalse(CurrencyPairResource::canDelete($c));
     }
+
+    public function test_bug4_hub_hosted_gallery_rows_survive_unrelated_save_and_do_not_lock_images(): void
+    {
+        $this->login();
+        $hub = ['url' => '/images/eas/hub-only/x.png', 'alt_text' => 'H', 'caption' => 'H', 'section' => 'overview'];
+        $p = $this->product();
+        $p->update(['extended' => ['short_description' => 'Old short', 'description_md' => 'Old md', 'images' => [$hub]]]);
+        $group = EaCategory::where('slug', 'forex-ea')->value('id');
+
+        $this->page($p)
+            ->set('data.ea_cat_groups.'.$group, [$this->cat('forex-ea-mt4')])
+            ->set('data.short_description', 'New short')
+            ->call('save')->assertHasNoFormErrors();
+
+        $p->refresh();
+        $this->assertSame(['ea_categories', 'short_description'], $p->locked_fields);
+        $this->assertSame([$hub], $p->extended['images']);
+        $this->getJson('/api/products/qa-ea')->assertOk()->assertJsonCount(1, 'data.extended.images');
+    }
+
+    public function test_bug4_real_gallery_edit_locks_images_and_keeps_hub_rows(): void
+    {
+        $this->login();
+        $hub = ['url' => '/images/eas/hub-only/x.png', 'alt_text' => 'H', 'caption' => 'H', 'section' => 'overview'];
+        $p = $this->product();
+        $ext = $p->extended;
+        $ext['images'][] = $hub;
+        $p->update(['extended' => $ext]);
+
+        $this->page($p)->set('data.gallery_images', [])->call('save')->assertHasNoFormErrors();
+
+        $p->refresh();
+        $this->assertSame(['extended.images'], $p->locked_fields);
+        $this->assertSame([$hub], $p->extended['images']);
+    }
 }

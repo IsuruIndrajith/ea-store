@@ -18,21 +18,21 @@ class ProductController extends Controller
             ->where('is_active', true)
             ->with(['categories', 'setReview', 'eaCategories', 'currencyPairs']);
 
-        if ($request->filled('ea_category')) {
-            $query->whereHas('eaCategories', fn ($q) => $q->where('slug', (string) $request->query('ea_category'))->where('is_active', true));
+        if ($this->param($request, 'ea_category') !== '') {
+            $query->whereHas('eaCategories', fn ($q) => $q->where('slug', $this->param($request, 'ea_category'))->where('is_active', true));
         }
-        if ($request->filled('currency_pair')) {
-            $query->whereHas('currencyPairs', fn ($q) => $q->where('slug', (string) $request->query('currency_pair'))->where('is_active', true));
+        if ($this->param($request, 'currency_pair') !== '') {
+            $query->whereHas('currencyPairs', fn ($q) => $q->where('slug', $this->param($request, 'currency_pair'))->where('is_active', true));
         }
-        if ($request->filled('platform')) {
-            $query->where('platform', 'like', '%'.$this->like((string) $request->query('platform')).'%');
+        if ($this->param($request, 'platform') !== '') {
+            $query->where('platform', 'like', '%'.$this->like($this->param($request, 'platform')).'%');
         }
-        if ($request->filled('q')) {
-            $query->where('name', 'like', '%'.$this->like((string) $request->query('q')).'%');
+        if ($this->param($request, 'q') !== '') {
+            $query->where('name', 'like', '%'.$this->like($this->param($request, 'q')).'%');
         }
 
         // No new param at all keeps the legacy id order; otherwise the default sort is "popular".
-        $sort = $request->query('sort');
+        $sort = $this->param($request, 'sort');
         if (! $request->hasAny(self::NEW_PARAMS)) {
             $query->orderBy('id');
         } elseif (in_array($sort, ['price-asc', 'price-desc'], true)) {
@@ -42,13 +42,21 @@ class ProductController extends Controller
         }
 
         if ($request->hasAny(['page', 'per_page'])) {
-            $perPage = (int) $request->query('per_page', 24);
+            $perPage = (int) ($this->param($request, 'per_page') ?: 24);
             $perPage = $perPage < 1 ? 24 : min($perPage, 48);
 
             return ProductResource::collection($query->paginate($perPage));
         }
 
         return ProductResource::collection($query->get());
+    }
+
+    /** Scalar query value; array/non-string params (?q[]=x) are ignored, never a 500. */
+    private function param(Request $request, string $key): string
+    {
+        $v = $request->query($key);
+
+        return is_string($v) ? $v : '';
     }
 
     private function like(string $value): string

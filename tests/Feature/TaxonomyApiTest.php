@@ -183,4 +183,31 @@ class TaxonomyApiTest extends TestCase
         $this->getJson('/api/products/ea-x')->assertJsonPath('data.ea_categories', [])->assertJsonPath('data.currency_pairs', ['xauusd']);
         $this->assertSame([], $this->getJson('/api/products?ea_category=forex-ea-mt5')->json('data'));
     }
+
+    public function test_bug1_taxonomy_endpoint_caps_slug_lists_at_100(): void
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+        $this->product('cap-ea');
+        $slugs = fn (int $n) => array_map(fn ($i) => "bulk-$i", range(1, $n));
+
+        foreach (['ea_categories', 'currency_pairs'] as $key) {
+            $this->withToken('k')->postJson('/api/internal/products/cap-ea/taxonomy', [$key => $slugs(101)])
+                ->assertStatus(422)->assertJsonValidationErrors($key);
+        }
+        $this->assertSame(0, EaCategory::where('slug', 'like', 'bulk-%')->count());
+        $this->assertSame(0, CurrencyPair::where('slug', 'like', 'bulk-%')->count());
+
+        $this->withToken('k')->postJson('/api/internal/products/cap-ea/taxonomy', ['ea_categories' => $slugs(100)])->assertSuccessful();
+    }
+
+    public function test_bug3_array_query_params_never_500_and_are_ignored(): void
+    {
+        $this->product('arr-ea');
+        $all = $this->getJson('/api/products')->assertOk()->json('data');
+
+        foreach (['ea_category', 'currency_pair', 'q', 'platform', 'sort', 'page', 'per_page'] as $k) {
+            $this->getJson("/api/products?{$k}[]=x")->assertOk()->assertJsonCount(count($all), 'data');
+        }
+        $this->getJson('/api/products?q[a][b]=x&ea_category[]=a&per_page[]=1')->assertOk();
+    }
 }

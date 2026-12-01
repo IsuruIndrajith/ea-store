@@ -13,9 +13,9 @@ use Illuminate\Validation\ValidationException;
 class TaxonomySync
 {
     public const RULES = [
-        'ea_categories' => ['sometimes', 'array'],
+        'ea_categories' => ['sometimes', 'array', 'max:100'],
         'ea_categories.*' => ['string', 'max:100', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/'],
-        'currency_pairs' => ['sometimes', 'array'],
+        'currency_pairs' => ['sometimes', 'array', 'max:100'],
         'currency_pairs.*' => ['string', 'max:100', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/'],
     ];
 

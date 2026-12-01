@@ -7,6 +7,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 
 class EditProduct extends EditRecord
@@ -15,6 +16,9 @@ class EditProduct extends EditRecord
 
     /** @var array{cats: list<int>, pairs: list<int>}|null */
     private ?array $taxonomyToSave = null;
+
+    /** @var list<array> stored gallery rows whose file is not on the ea_images disk */
+    private array $hiddenImages = [];
 
     public function getSubheading(): string|Htmlable|null
     {
@@ -162,7 +166,15 @@ class EditProduct extends EditRecord
             'alt_text' => $i['alt_text'] ?? '',
             'section' => $i['section'] ?? 'overview',
         ]);
-        $lock('extended.images', $rows($data['gallery_images'] ?? []) !== $rows($storedRows));
+        // FileUpload only hydrates files present on the ea_images disk; hub-hosted rows are invisible to the form,
+        // so compare against the visible stored rows only and carry the invisible ones over untouched.
+        $disk = Storage::disk('ea_images');
+        $onDisk = fn (array $r) => $r[0] !== '' && $disk->exists($r[0]);
+        $visibleStored = collect($rows($storedRows))->filter($onDisk)->values()->all();
+        $this->hiddenImages = collect($stored['images'] ?? [])
+            ->filter(fn ($i) => ! $onDisk([preg_replace('#^/images/eas/#', '', $i['url'] ?? '')]))->values()->all();
+        $galleryChanged = $rows($data['gallery_images'] ?? []) !== $visibleStored;
+        $lock('extended.images', $galleryChanged);
 
         if ($thumb = $data['thumbnail_file'] ?? null) {
             $lock('thumbnail_url', ltrim($thumb, '/') !== preg_replace('#^images/eas/#', '', ltrim((string) $this->record->thumbnail_url, '/')));
@@ -206,6 +218,11 @@ class EditProduct extends EditRecord
 
         $ext = $data['extended'];
         $ext['images'] = $images;
+        if ($this->hiddenImages) {
+            $ext['images'] = $galleryChanged
+                ? [...$images, ...$this->hiddenImages]
+                : $stored['images'];
+        }
         $data['extended'] = $ext;
 
         // ── Set Review ───────────────────────────────────────────────────────

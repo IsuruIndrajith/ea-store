@@ -295,4 +295,16 @@ class ProductSyncLockTest extends TestCase
         $this->taxonomy('qa-ea', ['ea_categories' => 'forex-ea-mt5'])->assertStatus(422);
         $this->taxonomy('qa-ea', ['currency_pairs' => ['Bad Slug!']])->assertStatus(422);
     }
+
+    public function test_bug1_sync_rejects_101_slugs_and_writes_nothing_but_accepts_100(): void
+    {
+        $slugs = fn (int $n) => array_map(fn ($i) => "bulk-$i", range(1, $n));
+
+        $this->sync(['ea_categories' => $slugs(101)])->assertStatus(422)->assertJsonValidationErrors('ea_categories');
+        $this->sync(['currency_pairs' => $slugs(101)])->assertStatus(422)->assertJsonValidationErrors('currency_pairs');
+        $this->assertSame(0, Product::count());
+        $this->assertSame(0, EaCategory::where('slug', 'like', 'bulk-%')->count());
+
+        $this->sync(['ea_categories' => $slugs(100)])->assertSuccessful();
+    }
 }
