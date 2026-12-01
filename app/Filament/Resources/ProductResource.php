@@ -3,10 +3,14 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ProductResource\Pages;
+use App\Models\CurrencyPair;
+use App\Models\EaCategory;
 use App\Models\Product;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Tabs;
 use Filament\Forms\Components\Textarea;
@@ -28,10 +32,55 @@ class ProductResource extends Resource
 
     protected static ?string $modelLabel = 'EA';
 
+    /** Leaf-category checkbox groups: key (parent id or 'other') => [label, [id => name]]. Active rows, sort_order. */
+    public static function taxonomyGroups(): array
+    {
+        $tops = EaCategory::with(['children' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('id')])
+            ->whereNull('parent_id')->where('is_active', true)->orderBy('sort_order')->orderBy('id')->get();
+
+        $groups = [];
+        foreach ($tops->filter(fn ($t) => $t->children->isNotEmpty()) as $t) {
+            $groups[$t->id] = [$t->name, $t->children->pluck('name', 'id')->all()];
+        }
+        $other = $tops->filter(fn ($t) => $t->children->isEmpty())->pluck('name', 'id')->all();
+        if ($other) {
+            $groups['other'] = ['Other', $other];
+        }
+
+        return $groups;
+    }
+
+    public static function pairOptions(): array
+    {
+        return CurrencyPair::where('is_active', true)->orderBy('sort_order')->orderBy('id')->pluck('symbol', 'id')->all();
+    }
+
+    private static function taxonomyTab(): Tabs\Tab
+    {
+        $sections = [];
+        foreach (self::taxonomyGroups() as $key => [$label, $options]) {
+            $sections[] = Section::make($label)->schema([
+                CheckboxList::make("ea_cat_groups.$key")->hiddenLabel()->options($options)->columns(3),
+            ]);
+        }
+
+        return Tabs\Tab::make('Categories and pairs')
+            ->icon('heroicon-o-tag')
+            ->schema([
+                ...$sections,
+                Section::make('Currency pairs')->schema([
+                    CheckboxList::make('currency_pair_ids')->hiddenLabel()->options(self::pairOptions())->columns(4)
+                        ->helperText('Changing categories or pairs locks them, so ea-hub will not overwrite them until you release them.'),
+                ]),
+            ]);
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
             Tabs::make('Content')->tabs([
+
+                self::taxonomyTab(),
 
                 Tabs\Tab::make('Short Description')
                     ->icon('heroicon-o-bars-3-bottom-left')
