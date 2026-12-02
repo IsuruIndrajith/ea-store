@@ -54,7 +54,9 @@ class BundleApiTest extends TestCase
 
     public function test_ac4_editor_change_locks_and_resync_keeps_text(): void
     {
-        $this->sync();
+        $this->product('a');
+        $pub = ['checkout_product_id' => '1', 'items' => [['ea_slug' => 'a', 'position' => 0]]]; // published records need ID + EAs (P2FU-AC13)
+        $this->sync($pub);
         $b = Bundle::first();
         $u = User::factory()->create();
         $u->forceFill(['is_admin' => true])->save();
@@ -63,7 +65,7 @@ class BundleApiTest extends TestCase
             ->fillForm(['long_description' => 'Editor text'])->call('save')->assertHasNoFormErrors();
         $this->assertSame(['long_description'], $b->fresh()->locked_fields);
 
-        $this->sync(['long_description' => 'Hub v2', 'meta_title' => 'T'])->assertOk()->assertJsonPath('skipped_locked', ['long_description']);
+        $this->sync($pub + ['long_description' => 'Hub v2', 'meta_title' => 'T'])->assertOk()->assertJsonPath('skipped_locked', ['long_description']);
         $this->assertSame('Editor text', $b->fresh()->long_description);
         $this->assertSame('T', $b->fresh()->meta_title);
     }

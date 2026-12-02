@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ProductResource;
 use App\Models\Bundle;
 use App\Services\CheckoutUrlBuilder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Str;
 
 class BundleController extends Controller
 {
@@ -40,7 +42,7 @@ class BundleController extends Controller
     private function show(string $type, string $slug): JsonResponse
     {
         $b = Bundle::where('type', $type)->where('is_published', true)->where('slug', $slug)
-            ->with(['products' => fn ($q) => $q->where('is_active', true)])->first();
+            ->with(['products' => fn ($q) => $q->where('is_active', true)->with('setReview')])->first();
         if (! $b) {
             return response()->json(['message' => 'Not found.'], 404);
         }
@@ -50,10 +52,18 @@ class BundleController extends Controller
             'long_description' => $b->long_description,
             'meta_title' => $b->meta_title,
             'meta_description' => $b->meta_description,
+            'plans' => collect($b->plans ?? [])->map(fn ($pl) => [
+                'label' => $pl['label'],
+                'price' => ($pl['price_cents'] ?? null) === null ? null : $pl['price_cents'] / 100,
+                'buy_url' => $this->url($b, $pl['variation_id']),
+            ])->values()->all(),
             'items' => $b->products->map(fn ($p) => [
                 'position' => $p->pivot->position,
                 'product' => ['slug' => $p->slug, 'name' => $p->name, 'platform' => $p->platform,
-                    'thumbnail_url' => $p->thumbnail_url, 'rating' => (float) $p->rating],
+                    'thumbnail_url' => ProductResource::absUrl($p->thumbnail_url), 'rating' => (float) $p->rating,
+                    'short_description' => $p->short_description ?? $p->extended['short_description'] ?? null,
+                    'verdict' => $this->verdict($p),
+                    'price' => $p->sale_price_cents > 0 ? $p->sale_price_cents / 100 : ($p->price_cents > 0 ? $p->price_cents / 100 : null)],
             ])->values()->all(),
         ]]);
     }
@@ -67,8 +77,26 @@ class BundleController extends Controller
             'short_description' => $b->short_description,
             'image_url' => $b->image_url, // stored as-is (absolute); no host rewriting
             'price' => $b->price_cents === null ? null : $b->price_cents / 100,
-            'buy_url' => app(CheckoutUrlBuilder::class)->build($b->checkout_product_id, $b->checkout_variation_id, $b->slug, $b->type.'_page'),
+            'buy_url' => $this->url($b, $b->defaultVariationId()),
             'item_count' => (int) $b->item_count,
         ];
+    }
+
+    private function url(Bundle $b, ?string $variationId): ?string
+    {
+        return app(CheckoutUrlBuilder::class)->build($b->checkout_product_id, $variationId, $b->slug, $b->type.'_page');
+    }
+
+    private function verdict($p): ?string
+    {
+        $sr = $p->setReview;
+        $md = $sr && $sr->is_published ? ($sr->content['final_verdict'] ?? null) : null;
+        if (! is_string($md) || trim($md) === '') {
+            return null;
+        }
+        $text = html_entity_decode(strip_tags(Str::markdown($md, ['html_input' => 'strip'])), ENT_QUOTES);
+        $text = trim(preg_replace('/\s+/', ' ', str_replace(['#', '*', '<', '>'], '', $text)));
+
+        return $text === '' ? null : Str::limit($text, 160, '…', true);
     }
 }

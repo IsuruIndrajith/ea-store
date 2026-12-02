@@ -8,6 +8,8 @@ use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class BundleSyncController extends Controller
 {
@@ -27,10 +29,18 @@ class BundleSyncController extends Controller
             'price_cents' => ['nullable', 'integer', 'min:0'],
             'checkout_product_id' => ['nullable', 'digits_between:1,20'],
             'checkout_variation_id' => ['nullable', 'digits_between:1,20'],
+            'plans' => ['nullable', 'array', 'max:6'],
+            'plans.*.label' => ['required', 'string', 'max:40', 'distinct'],
+            'plans.*.variation_id' => ['required', 'digits_between:1,20'],
+            'plans.*.price_cents' => ['nullable', 'integer', 'min:0'],
             'items' => ['array'],
             'items.*.ea_slug' => ['required', 'string'],
             'items.*.position' => ['required', 'integer', 'min:0', 'max:65535'],
         ]);
+
+        if ($data['type'] === 'bundle' && ! empty($data['plans'])) {
+            throw ValidationException::withMessages(['plans' => 'Plans are only allowed for memberships.']);
+        }
 
         // Slug is unique per row: a different hub_id owning it is a conflict, not an overwrite.
         $clash = Bundle::where('slug', $data['slug'])->where('hub_id', '!=', $data['hub_id'])->exists();
@@ -42,7 +52,7 @@ class BundleSyncController extends Controller
             $skippedLocked = [];
 
             // Absent key = untouched; hub-owned keys always written when present.
-            foreach (['type', 'name', 'slug', 'is_published', 'price_cents', 'checkout_product_id', 'checkout_variation_id'] as $k) {
+            foreach (['type', 'name', 'slug', 'is_published', 'price_cents'] as $k) {
                 if (array_key_exists($k, $data)) {
                     $bundle->$k = $data[$k];
                 }
@@ -51,9 +61,14 @@ class BundleSyncController extends Controller
                 if (! array_key_exists($k, $data)) {
                     continue;
                 }
-                in_array($k, $locked, true) ? $skippedLocked[] = $k : $bundle->$k = $data[$k];
+                if (in_array($k, $locked, true)) {
+                    $skippedLocked[] = $k;
+                } elseif ($k !== 'items') {
+                    $bundle->$k = $k === 'plans' ? array_map(fn ($p) => [
+                        'label' => $p['label'], 'variation_id' => (string) $p['variation_id'], 'price_cents' => $p['price_cents'] ?? null,
+                    ], $data['plans'] ?? []) ?: null : $data[$k];
+                }
             }
-            $bundle->save();
 
             $slugs = collect($data['items'] ?? [])->pluck('ea_slug')->all();
             $ids = Product::whereIn('slug', $slugs)->pluck('id', 'slug');
@@ -64,14 +79,22 @@ class BundleSyncController extends Controller
                     ? $sync[$ids[$item['ea_slug']]] = ['position' => $item['position']]
                     : $skipped[] = $item['ea_slug'];
             }
-            if (array_key_exists('items', $data)) {
+            $applyItems = array_key_exists('items', $data) && ! in_array('items', $locked, true);
+            if ($applyItems) {
+                $bundle->skipped_items = array_values(array_unique($skipped));
+                if ($skipped) {
+                    Log::warning('bundle sync: unknown EAs', ['hub_id' => $bundle->hub_id, 'slugs' => $bundle->skipped_items]);
+                }
+            }
+            $bundle->save();
+            if ($applyItems) {
                 $bundle->products()->sync($sync);
             }
 
             return response()->json([
                 'data' => ['hub_id' => $bundle->hub_id, 'slug' => $bundle->slug, 'type' => $bundle->type,
                     'is_published' => $bundle->is_published, 'locked_fields' => $bundle->locked_fields ?? []],
-                'skipped_items' => array_values(array_unique($skipped)),
+                'skipped_items' => $applyItems ? array_values(array_unique($skipped)) : [],
                 'skipped_locked' => $skippedLocked,
             ]);
         });
