@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Services\CheckoutUrlBuilder;
+use App\Support\Mql5Scrub;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
@@ -47,7 +48,7 @@ class ProductResource extends JsonResource
             'id' => $this->id,
             'slug' => $this->slug,
             'name' => $this->name,
-            'thumbnail_url' => self::absUrl($this->thumbnail_url),
+            'thumbnail_url' => self::absUrl(Mql5Scrub::clean($this->thumbnail_url)),
             'version' => $this->version,
             'platform' => $this->platform,
             'market' => $this->market,
@@ -61,22 +62,22 @@ class ProductResource extends JsonResource
             'rating' => (float) $this->rating,
             'reviews' => $this->reviews,
             'hue' => $this->hue,
-            'description' => $this->description,
-            'short_description' => $this->short_description
+            'description' => Mql5Scrub::clean($this->description),
+            'short_description' => Mql5Scrub::clean($this->short_description
                 ?? $this->extended['short_description']
-                ?? null,
-            'meta_title' => $this->meta_title,
-            'meta_description' => $this->meta_description,
-            'features' => $this->features ?? [],
-            'vendor_url' => $this->vendor_url,
-            'myfxbook_link' => $this->myfxbook_link,
+                ?? null),
+            'meta_title' => Mql5Scrub::clean($this->meta_title),
+            'meta_description' => Mql5Scrub::clean($this->meta_description),
+            'features' => Mql5Scrub::clean($this->features ?? []),
+            'vendor_url' => Mql5Scrub::clean($this->vendor_url),
+            'myfxbook_link' => Mql5Scrub::clean($this->myfxbook_link),
             'buy_url' => app(CheckoutUrlBuilder::class)->build($this->checkout_product_id, $this->checkout_variation_id, $this->slug, 'product_page'),
-            'extended' => self::fixExtendedImages($this->extended),
+            'extended' => self::fixExtendedImages(Mql5Scrub::clean($this->extended)),
             // set_review_data: prefer the dedicated set_reviews table, fall back to legacy column
             'set_review_data' => $this->whenLoaded('setReview', function () {
                 $sr = $this->setReview;
                 if (! $sr) {
-                    return $this->set_review_data;
+                    return Mql5Scrub::clean($this->set_review_data);
                 }
                 // Merge the top-level SEO fields into the content array so the
                 // existing SetReviewTab component receives one flat object.
@@ -86,8 +87,8 @@ class ProductResource extends JsonResource
                 $content['focus_keyword'] = $sr->focus_keyword;
                 $content['meta_description'] = $sr->meta_description;
 
-                return $content;
-            }, fn () => $this->set_review_data),
+                return Mql5Scrub::clean($content);
+            }, fn () => Mql5Scrub::clean($this->set_review_data)),
             'set_review_slug' => $this->whenLoaded('setReview', fn () => $this->setReview?->is_published ? $this->setReview->slug : null),
             'is_purchasable' => $this->is_active
                 && $this->price_cents > 0
