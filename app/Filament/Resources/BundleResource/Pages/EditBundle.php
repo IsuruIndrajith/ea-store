@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BundleResource\Pages;
 
 use App\Filament\Resources\BundleResource;
 use App\Models\Bundle;
+use App\Services\CheckoutUrlBuilder;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Resources\Pages\EditRecord;
@@ -14,19 +15,38 @@ class EditBundle extends EditRecord
 {
     protected static string $resource = BundleResource::class;
 
+    private ?array $pendingItemIds = null;
+
     public function getSubheading(): string|Htmlable|null
     {
         $locked = $this->record->locked_fields ?? [];
+        $html = $locked
+            ? '<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'.e(implode(', ', $locked)).'</strong></span>'
+            : '';
+        if ($this->record->skipped_items) {
+            $html .= '<div data-testid="unknown-eas">Unknown EAs (not in the store, skipped on last sync): <strong>'
+                .e(implode(', ', $this->record->skipped_items)).'</strong></div>';
+        }
 
-        return $locked
-            ? new HtmlString('<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'
-                .e(implode(', ', $locked)).'</strong></span>')
-            : null;
+        return $html ? new HtmlString($html) : null;
+    }
+
+    public function testUrl(): ?string
+    {
+        $b = $this->record;
+
+        return app(CheckoutUrlBuilder::class)->build($b->checkout_product_id, $b->defaultVariationId(), $b->slug, $b->type.'_page');
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('test_checkout')
+                ->label('Test checkout link')
+                ->icon('heroicon-o-arrow-top-right-on-square')
+                ->url(fn () => $this->testUrl())
+                ->openUrlInNewTab()
+                ->visible(fn () => $this->testUrl() !== null),
             Action::make('release')
                 ->label('Release to ea-hub')
                 ->icon('heroicon-o-lock-open')
@@ -46,17 +66,59 @@ class EditBundle extends EditRecord
         ];
     }
 
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['item_rows'] = $this->record->products->map(fn ($p) => ['product_id' => $p->id])->values()->all();
+        $data['plans'] = collect($this->record->plans ?? [])->map(fn ($p) => [
+            'label' => $p['label'], 'variation_id' => $p['variation_id'],
+            'price' => ($p['price_cents'] ?? null) === null ? null : $p['price_cents'] / 100,
+        ])->all();
+
+        return $data;
+    }
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
         $locked = $this->record->locked_fields ?? [];
-        foreach (Bundle::LOCKABLE as $k) {
-            if (array_key_exists($k, $data) && $norm($data[$k]) !== $norm($this->record->$k) && ! in_array($k, $locked, true)) {
-                $locked[] = $k;
+        $lock = function (string $k) use (&$locked) {
+            in_array($k, $locked, true) || $locked[] = $k;
+        };
+        foreach (array_diff(Bundle::LOCKABLE, ['items', 'plans']) as $k) {
+            if (array_key_exists($k, $data) && $norm($data[$k]) !== $norm($this->record->$k)) {
+                $lock($k);
             }
+        }
+
+        // Included EAs: compare the ordered product-ID list.
+        $newIds = array_values(array_map('intval', array_column($data['item_rows'] ?? [], 'product_id')));
+        $oldIds = $this->record->products->pluck('id')->map(fn ($i) => (int) $i)->values()->all();
+        unset($data['item_rows']);
+        $this->pendingItemIds = $newIds;
+        if ($newIds !== $oldIds) {
+            $lock('items');
+        }
+
+        // Plans: compare normalised arrays (price entered in dollars, stored in cents).
+        if (array_key_exists('plans', $data)) {
+            $plans = collect($data['plans'] ?? [])->map(fn ($p) => [
+                'label' => trim($p['label']), 'variation_id' => (string) $p['variation_id'],
+                'price_cents' => ($p['price'] ?? '') === '' || $p['price'] === null ? null : (int) round($p['price'] * 100),
+            ])->values()->all();
+            if ($plans !== ($this->record->plans ?? [])) {
+                $lock('plans');
+            }
+            $data['plans'] = $plans ?: null;
         }
         $data['locked_fields'] = $locked ?: null;
 
         return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        if ($this->pendingItemIds !== null) {
+            $this->record->products()->sync(collect($this->pendingItemIds)->mapWithKeys(fn ($id, $i) => [$id => ['position' => $i]])->all());
+        }
     }
 }

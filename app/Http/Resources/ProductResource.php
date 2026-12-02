@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 
 class ProductResource extends JsonResource
 {
-    private static function absUrl(?string $url): ?string
+    public static function absUrl(?string $url): ?string
     {
         if (! $url) {
             return null;
