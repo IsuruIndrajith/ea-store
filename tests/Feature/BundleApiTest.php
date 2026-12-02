@@ -111,6 +111,11 @@ class BundleApiTest extends TestCase
         $this->getJson('/api/bundles/noprice')->assertJsonPath('data.price', null);
     }
 
+    public function test_rev_p2_02_rejects_non_http_image_url(): void
+    {
+        $this->sync(['image_url' => 'javascript:alert(1)'])->assertStatus(422)->assertJsonValidationErrors('image_url');
+    }
+
     public function test_ac13_alphabetical(): void
     {
         foreach (['Zeta', 'Alpha', 'Mid'] as $i => $n) {

@@ -20,7 +20,7 @@ class BundleSyncController extends Controller
             'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/'],
             'short_description' => ['nullable', 'string'],
             'long_description' => ['nullable', 'string'],
-            'image_url' => ['nullable', 'url', 'max:500'],
+            'image_url' => ['nullable', 'url:http,https', 'max:500'],
             'is_published' => ['required', 'boolean'],
             'meta_title' => ['nullable', 'string', 'max:255'],
             'meta_description' => ['nullable', 'string'],

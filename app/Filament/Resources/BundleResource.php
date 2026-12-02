@@ -39,7 +39,7 @@ class BundleResource extends Resource
             $ro(TextInput::make('type')),
             Textarea::make('short_description')->rows(3)->columnSpanFull(),
             Textarea::make('long_description')->rows(12)->columnSpanFull()->helperText('Markdown. Editing locks it against ea-hub overwrites.'),
-            TextInput::make('image_url')->url()->maxLength(500)->helperText('Absolute image URL.'),
+            TextInput::make('image_url')->url()->rule('url:http,https')->maxLength(500)->helperText('Absolute image URL.'),
             TextInput::make('meta_title')->maxLength(255),
             Textarea::make('meta_description')->rows(2),
         ]);
