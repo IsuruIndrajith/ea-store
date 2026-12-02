@@ -8,6 +8,16 @@ class Product extends Model
 {
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // Store-owned: set once when the product first goes live; the hub sync never sends it.
+        static::saving(function (Product $p) {
+            if ($p->is_active && $p->published_at === null && ($p->isDirty('is_active') || ! $p->exists)) {
+                $p->published_at = now();
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -19,6 +29,7 @@ class Product extends Model
             'extended' => 'array',
             'set_review_data' => 'array',
             'locked_fields' => 'array',
+            'published_at' => 'datetime',
         ];
     }
 

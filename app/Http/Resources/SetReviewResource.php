@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Mql5Scrub;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,7 +19,7 @@ class SetReviewResource extends JsonResource
 
     public function toArray(Request $request): array
     {
-        return [
+        return Mql5Scrub::clean([
             'id' => $this->id,
             'slug' => $this->slug,
             'product_slug' => $this->product_slug,
@@ -26,9 +27,9 @@ class SetReviewResource extends JsonResource
             'meta_title' => $this->meta_title,
             'meta_description' => $this->meta_description,
             'focus_keyword' => $this->focus_keyword,
-            'thumbnail_url' => self::absUrl($this->thumbnail_url),
+            'thumbnail_url' => self::absUrl(Mql5Scrub::clean($this->thumbnail_url)),
             'is_published' => $this->is_published,
             'content' => $this->content,
-        ];
+        ]);
     }
 }

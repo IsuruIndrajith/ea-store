@@ -37,6 +37,8 @@ class ProductController extends Controller
             $query->orderBy('id');
         } elseif (in_array($sort, ['price-asc', 'price-desc'], true)) {
             $query->orderBy('sale_price_cents', $sort === 'price-asc' ? 'asc' : 'desc')->orderBy('id');
+        } elseif ($sort === 'newest') {
+            $query->orderByRaw('COALESCE(published_at, created_at) desc')->orderByDesc('id');
         } else {
             $query->orderByDesc('reviews')->orderBy('id');
         }
