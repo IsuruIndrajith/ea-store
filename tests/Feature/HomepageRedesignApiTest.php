@@ -116,4 +116,11 @@ class HomepageRedesignApiTest extends TestCase
         $this->assertSame('https://mql5.com.evil.example', Mql5Scrub::clean('https://mql5.com.evil.example'));
         $this->assertNull(Mql5Scrub::clean('https://signals.mql5.com/x'));
     }
+
+    public function test_mql5_scrub_drops_emptied_list_items_but_keeps_assoc_nulls(): void
+    {
+        $u = 'https://www.mql5.com/en/market/product/1';
+        $this->assertSame(['Real'], Mql5Scrub::clean([$u, 'Real']));
+        $this->assertSame(['a' => ['Real'], 'url' => null], Mql5Scrub::clean(['a' => [$u, 'Real'], 'url' => $u]));
+    }
 }

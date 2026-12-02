@@ -12,7 +12,12 @@ class Mql5Scrub
     public static function clean(mixed $value): mixed
     {
         if (is_array($value)) {
-            return array_map(fn ($v) => self::clean($v), $value);
+            $out = array_map(fn ($v) => self::clean($v), $value);
+
+            // Lists drop scrubbed-away items (no nulls in JSON arrays); assoc arrays keep keys.
+            return array_is_list($value)
+                ? array_values(array_filter($out, fn ($v) => $v !== null && $v !== ''))
+                : $out;
         }
         if (! is_string($value)) {
             return $value;
