@@ -52,6 +52,8 @@ class ProductResource extends JsonResource
             'platform' => $this->platform,
             'market' => $this->market,
             'categories' => $this->whenLoaded('categories', fn () => $this->categories->pluck('slug')->values()),
+            'ea_categories' => $this->whenLoaded('eaCategories', fn () => $this->eaCategories->where('is_active', true)->sortBy('sort_order')->pluck('slug')->values()),
+            'currency_pairs' => $this->whenLoaded('currencyPairs', fn () => $this->currencyPairs->where('is_active', true)->sortBy('sort_order')->pluck('slug')->values()),
             'price' => $this->price_cents / 100,
             'sale_price' => $this->sale_price_cents / 100,
             'growth' => (float) $this->growth,
