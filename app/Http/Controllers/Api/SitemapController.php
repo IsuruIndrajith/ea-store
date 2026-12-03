@@ -32,7 +32,7 @@ class SitemapController extends Controller
         }
 
         // Listings are indexed even when empty (OQ4); the date follows the newest active product.
-        $newest = fn ($row) => max(array_filter([$row->updated_at, $row->products->max('updated_at')]));
+        $newest = fn ($row) => collect([$row->updated_at, $row->products->max('updated_at')])->filter()->max();
         $cats = EaCategory::where('is_active', true)->with(['products' => fn ($q) => $q->where('is_active', true)])->get();
         $parents = $cats->pluck('parent_id')->filter()->unique();
         foreach ($cats->reject(fn ($c) => $parents->contains($c->id)) as $c) {

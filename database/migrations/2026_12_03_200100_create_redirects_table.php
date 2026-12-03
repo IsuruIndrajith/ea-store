@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('redirects', function (Blueprint $table) {
             $table->id();
-            $table->string('from_path', 500)->unique();
+            $table->string('from_path', 191)->unique();
             $table->string('to_path', 500);
             $table->unsignedSmallInteger('status_code')->default(301);
             $table->boolean('is_active')->default(true);

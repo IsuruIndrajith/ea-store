@@ -11,6 +11,7 @@ use App\Models\Redirect;
 use App\Models\SetReview;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -143,6 +144,12 @@ class SeoIndexabilityTest extends TestCase
             'api' => [['from_path' => '/api/x', 'to_path' => '/z'], 'from_path'],
             'admin' => [['from_path' => '/admin', 'to_path' => '/z'], 'from_path'],
             'foreign host' => [['from_path' => '/y', 'to_path' => 'https://evil.example/x'], 'to_path'],
+            'backslash' => [['from_path' => '/y', 'to_path' => '/\evil.com'], 'to_path'],
+            'double slash' => [['from_path' => '/y', 'to_path' => '//evil.com'], 'to_path'],
+            'crlf' => [['from_path' => '/y', 'to_path' => '/z
+X: 1'], 'to_path'],
+            'control char' => [['from_path' => '/y', 'to_path' => '/z'], 'to_path'],
+            'from too long' => [['from_path' => '/'.str_repeat('a', 200), 'to_path' => '/z'], 'from_path'],
             'bad status' => [['from_path' => '/y', 'to_path' => '/z', 'status_code' => 307], 'status_code'],
         ];
     }
@@ -232,5 +239,13 @@ class SeoIndexabilityTest extends TestCase
 
         $row = collect($this->getJson('/api/sitemap')->json('data'))->firstWhere('type', 'currency_pair');
         $this->assertSame($p->fresh()->updated_at->toIso8601String(), $row['updated_at']);
+    }
+
+    public function test_sitemap_survives_null_timestamps_and_no_products(): void
+    {
+        DB::table('currency_pairs')->insert(['slug' => 'nullpair', 'symbol' => 'NULLPAIR', 'is_active' => true]);
+
+        $row = collect($this->getJson('/api/sitemap')->assertOk()->json('data'))->firstWhere('path', '/pairs/nullpair');
+        $this->assertNull($row['updated_at']);
     }
 }

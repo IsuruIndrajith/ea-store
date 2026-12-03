@@ -17,6 +17,7 @@ class Redirect extends Model
     protected static function booted(): void
     {
         static::saving(function (self $r) {
+            $r->assertSafeTarget((string) $r->to_path);
             $r->from_path = self::normalise((string) $r->from_path);
             $r->to_path = self::normaliseTarget((string) $r->to_path);
             $r->status_code ??= 301;
@@ -62,11 +63,22 @@ class Redirect extends Model
         throw ValidationException::withMessages([$field => $msg]);
     }
 
+    /** Raw input check: browsers read "/\x" and "//x" as another host; control chars break the Location header. */
+    private function assertSafeTarget(string $to): void
+    {
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $to) || str_starts_with(trim($to), '//')) {
+            $this->fail('to_path', 'Target must not contain backslashes or control characters, or start with //.');
+        }
+    }
+
     private function validateRules(): void
     {
         $from = $this->from_path;
         if ($from === '/' || in_array($from, ['/sitemap.xml', '/robots.txt'], true) || preg_match('#^/(api|admin)(/|$)#i', $from)) {
             $this->fail('from_path', 'This path is used by the site itself (home, sitemap, robots, /api, /admin) and cannot be redirected.');
+        }
+        if (strlen($from) > 191) {
+            $this->fail('from_path', 'Path is too long (max 191 characters).');
         }
         if (! in_array((int) $this->status_code, [301, 302], true)) {
             $this->fail('status_code', 'Status must be 301 or 302.');
