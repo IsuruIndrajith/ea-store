@@ -52,6 +52,9 @@ class BundleController extends Controller
             'long_description' => $b->long_description,
             'meta_title' => $b->meta_title,
             'meta_description' => $b->meta_description,
+            'robots' => $b->robots,
+            'og_image' => ProductResource::ogImageUrl($b->og_image),
+            'updated_at' => $b->updated_at?->toIso8601String(),
             'plans' => collect($b->plans ?? [])->map(fn ($pl) => [
                 'label' => $pl['label'],
                 'price' => ($pl['price_cents'] ?? null) === null ? null : $pl['price_cents'] / 100,

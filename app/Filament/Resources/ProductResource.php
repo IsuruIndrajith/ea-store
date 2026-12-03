@@ -82,6 +82,21 @@ class ProductResource extends Resource
 
                 self::taxonomyTab(),
 
+                Tabs\Tab::make('SEO')
+                    ->icon('heroicon-o-magnifying-glass')
+                    ->schema([
+                        TextInput::make('meta_title')->label('SEO title')->maxLength(255)
+                            ->helperText("Shown in Google. ' | Top10EA' is added automatically. Editing locks it against ea-hub overwrites."),
+                        Textarea::make('meta_description')->label('Meta description')->rows(3)
+                            ->helperText('Max 160 characters shown. Editing locks it against ea-hub overwrites.'),
+                        Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
+                            ->helperText('Noindex removes this page from Google and the sitemap.'),
+                        FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')
+                            ->directory(fn ($record) => ($record?->slug ?? 'unknown').'/og')->visibility('public')
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->helperText('1200x630 recommended. Empty = EA thumbnail.'),
+                    ]),
+
                 Tabs\Tab::make('Short Description')
                     ->icon('heroicon-o-bars-3-bottom-left')
                     ->schema([
