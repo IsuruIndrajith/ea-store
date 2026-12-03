@@ -96,6 +96,21 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertSame('New short', $p->short_description);
     }
 
+    public function test_saving_meta_through_the_edit_page_locks_meta_fields(): void
+    {
+        $this->login();
+        $p = $this->product();
+
+        $this->page($p)
+            ->set('data.meta_title', 'Editor title')
+            ->set('data.meta_description', 'Editor description')
+            ->call('save')->assertHasNoFormErrors();
+
+        $p->refresh();
+        $this->assertEqualsCanonicalizing(['meta_title', 'meta_description'], $p->locked_fields);
+        $this->assertSame('Editor title', $p->meta_title);
+    }
+
     public function test_pairs_description_and_gallery_locks_use_exact_keys(): void
     {
         $this->login();

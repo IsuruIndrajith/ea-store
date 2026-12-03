@@ -28,6 +28,9 @@ class SetReviewResource extends JsonResource
             'meta_description' => $this->meta_description,
             'focus_keyword' => $this->focus_keyword,
             'thumbnail_url' => self::absUrl(Mql5Scrub::clean($this->thumbnail_url)),
+            'robots' => $this->robots,
+            'og_image' => ProductResource::ogImageUrl($this->og_image),
+            'updated_at' => $this->updated_at?->toIso8601String(),
             'is_published' => $this->is_published,
             'content' => $this->content,
         ]);

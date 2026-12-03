@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\InternalApiKey;
+use App\Http\Middleware\NoindexApiAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->append(NoindexApiAdmin::class);
         $middleware->alias([
             'internal.api' => InternalApiKey::class,
         ]);

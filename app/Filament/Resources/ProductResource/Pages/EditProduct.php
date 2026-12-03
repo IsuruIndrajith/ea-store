@@ -156,6 +156,8 @@ class EditProduct extends EditRecord
         unset($data['ea_cat_groups'], $data['currency_pair_ids']);
 
         $lock('short_description', $norm($data['short_description'] ?? '') !== $norm($this->record->short_description ?? $stored['short_description'] ?? ''));
+        $lock('meta_title', $norm($data['meta_title'] ?? '') !== $norm($this->record->meta_title));
+        $lock('meta_description', $norm($data['meta_description'] ?? '') !== $norm($this->record->meta_description));
         $lock('extended.description_md', $norm($data['description_md'] ?? '') !== $norm($stored['description_md'] ?? ''));
 
         $rows = fn ($list) => collect($list)

@@ -7,6 +7,7 @@ use App\Models\SetReview;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Tabs;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -56,6 +57,12 @@ class SetReviewResource extends Resource
                             ->label('Meta Description')
                             ->helperText('Google snippet. Aim for 150–160 characters.')
                             ->rows(3)
+                            ->columnSpanFull(),
+                        Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
+                            ->helperText('Noindex removes this page from Google and the sitemap.')
+                            ->columnSpanFull(),
+                        FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')->directory('set-reviews/og')->visibility('public')
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->helperText('1200x630 recommended. Empty = thumbnail.')
                             ->columnSpanFull(),
                         TextInput::make('focus_keyword')
                             ->label('Focus Keyword')

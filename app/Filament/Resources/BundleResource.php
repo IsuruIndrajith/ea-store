@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\BundleResource\Pages;
 use App\Models\Bundle;
 use App\Models\Product;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -74,6 +75,10 @@ class BundleResource extends Resource
             TextInput::make('image_url')->url()->rule('url:http,https')->maxLength(500)->helperText('Absolute image URL.'),
             TextInput::make('meta_title')->maxLength(255),
             Textarea::make('meta_description')->rows(2),
+            Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
+                ->helperText('Noindex removes this page from Google and the sitemap.'),
+            FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')->directory('bundles/og')->visibility('public')
+                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->helperText('1200x630 recommended. Empty = bundle image.'),
             TextInput::make('checkout_product_id')->label('bestforextool product ID')
                 ->helperText('The product ID of this bundle/membership on bestforextool.com. In wp-admin go to Products, hover the product and read the ID.')
                 ->rule('digits_between:1,20')->required($published)
