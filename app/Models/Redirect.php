@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\ReservedSegments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -20,6 +19,7 @@ class Redirect extends Model
         static::saving(function (self $r) {
             $r->from_path = self::normalise((string) $r->from_path);
             $r->to_path = self::normaliseTarget((string) $r->to_path);
+            $r->status_code ??= 301;
             $r->validateRules();
         });
     }
@@ -50,9 +50,6 @@ class Redirect extends Model
         if (preg_match('#^https?://#i', $to)) {
             $allowed = parse_url((string) config('services.frontend_url'), PHP_URL_HOST);
             $parts = parse_url($to);
-            if (($parts['scheme'] ?? '') !== 'https' && ! app()->environment('local', 'testing')) {
-                return null;
-            }
 
             return strcasecmp((string) ($parts['host'] ?? ''), (string) $allowed) === 0 ? self::normalise($parts['path'] ?? '/') : null;
         }
@@ -79,7 +76,7 @@ class Redirect extends Model
         }
         $target = self::targetPath($this->to_path);
         if ($target === null) {
-            $this->fail('to_path', 'Target must be a path starting with / or a https URL on the Top10EA site.');
+            $this->fail('to_path', 'Target must be a path starting with / or an absolute URL on the Top10EA site.');
         }
         if ($target === $from) {
             $this->fail('to_path', 'A redirect cannot point to itself.');
