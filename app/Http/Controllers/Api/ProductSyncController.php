@@ -65,8 +65,6 @@ class ProductSyncController extends Controller
             'growth' => $data['growth'] ?? 0,
             'drawdown' => $data['drawdown'] ?? 0,
             'description' => $data['description'] ?? null,
-            'meta_title' => $data['meta_title'] ?? null,
-            'meta_description' => $data['meta_description'] ?? null,
             'features' => $data['features'] ?? [],
             'vendor_url' => $data['vendor_url'] ?? null,
             'myfxbook_link' => $data['myfxbook_link'] ?? null,
@@ -84,7 +82,7 @@ class ProductSyncController extends Controller
         }
 
         // Editor-owned fields: written only when present in the payload and not locked.
-        foreach (['short_description', 'thumbnail_url'] as $key) {
+        foreach (['short_description', 'thumbnail_url', 'meta_title', 'meta_description'] as $key) {
             if (! array_key_exists($key, $data)) {
                 continue;
             }

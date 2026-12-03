@@ -24,6 +24,16 @@ class ProductResource extends JsonResource
         return $apiBase.'/'.ltrim($url, '/');
     }
 
+    /** og_image is stored relative to the ea_images disk (Filament upload); serve it under /images/eas/. */
+    public static function ogImageUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        return str_starts_with($path, 'http') || str_starts_with($path, '/') ? self::absUrl($path) : self::absUrl('/images/eas/'.$path);
+    }
+
     private static function fixExtendedImages(?array $extended): ?array
     {
         if (! $extended) {
@@ -68,6 +78,9 @@ class ProductResource extends JsonResource
                 ?? null),
             'meta_title' => Mql5Scrub::clean($this->meta_title),
             'meta_description' => Mql5Scrub::clean($this->meta_description),
+            'robots' => $this->robots,
+            'og_image' => self::ogImageUrl($this->og_image),
+            'updated_at' => $this->updated_at?->toIso8601String(),
             'features' => Mql5Scrub::clean($this->features ?? []),
             'vendor_url' => Mql5Scrub::clean($this->vendor_url),
             'myfxbook_link' => Mql5Scrub::clean($this->myfxbook_link),
