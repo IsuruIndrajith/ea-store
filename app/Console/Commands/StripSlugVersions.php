@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Product;
 use App\Support\SlugVersion;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class StripSlugVersions extends Command
 {
@@ -34,7 +35,7 @@ class StripSlugVersions extends Command
                 default => null,
             };
             if (! $why && $apply) {
-                $p->update(['slug' => $r['new']]); // model event creates the 301 for products that have been live
+                DB::transaction(fn () => $p->update(['slug' => $r['new']])); // model event creates the 301 in the same transaction
                 $renamed++;
             }
             $table[] = [$p->id, $p->status, $p->slug, $r['new'], $why ? "COLLISION: $why (skipped)" : ($apply ? 'renamed' : 'ok')];

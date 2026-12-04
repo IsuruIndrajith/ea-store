@@ -38,28 +38,102 @@ class SlugVersionTest extends TestCase
         return Redirect::orderBy('from_path')->pluck('to_path', 'from_path')->all();
     }
 
+    /** Same table as ea-hub EaManagementTest::slugCases, as slugs (Str::slug of the name). */
     public static function stripCases(): array
     {
         return [
             ['one-shoot-ai-mt5-v616', 'one-shoot-ai-mt5'],
-            ['one-shoot-ai-mt5-v123', 'one-shoot-ai-mt5'],
-            ['v2-gold-ea', 'gold-ea'],
+            ['gold-ea-v6-mt5', 'gold-ea-mt5'],
+            ['gold-ea-v123', 'gold-ea'],
             ['gold-ea-version-6', 'gold-ea'],
-            ['gold-ea-ver-2-pro', 'gold-ea-pro'],
+            ['gold-ea-ver-2', 'gold-ea'],
+            ['gold-ea-v6-16', 'gold-ea'],
+            ['gold-ea-v-616', 'gold-ea'],
+            ['v2-trend', 'v2-trend'],
+            ['v3-killer', 'v3-killer'],
+            ['pro-v8-engine', 'pro-v8-engine'],
             ['gold-scalper-2000', 'gold-scalper-2000'],
             ['ai-3-pairs', 'ai-3-pairs'],
-            ['one-shoot-ai-mt5', 'one-shoot-ai-mt5'],
+            ['forex-4-hour', 'forex-4-hour'],
+            ['pro-ea-20', 'pro-ea-20'],
+            ['trade-mt5-robot', 'trade-mt5-robot'],
             ['vector-ea', 'vector-ea'],
-            ['ea-v2gold', 'ea-v2gold'],
             ['verify-ea-2', 'verify-ea-2'],
         ];
     }
 
-    /** @dataProvider stripCases */
     #[DataProvider('stripCases')]
     public function test_strip_table(string $in, string $out): void
     {
         $this->assertSame($out, SlugVersion::strip($in));
+    }
+
+    public function test_pattern_list_matches_the_hub_copy(): void
+    {
+        // Same hash is asserted in ea-hub EaManagementTest. Change both copies together.
+        $this->assertSame('9bbeb713729d7bd306681d9585524f636c003b01', sha1(json_encode(config('slugs.version_patterns'))));
+    }
+
+    public function test_new_product_on_an_old_redirect_path_wins(): void
+    {
+        $p = $this->live('x-v1');
+        $p->update(['slug' => 'x']);
+        $this->assertSame(['/product/x-v1' => '/product/x'], $this->redirects());
+
+        $this->product('x-v1'); // a different product takes the old path
+        $this->assertSame([], $this->redirects());
+
+        $d = $this->product('y');
+        Redirect::create(['from_path' => '/product/z', 'to_path' => '/product/y']);
+        $d->update(['slug' => 'z']); // a draft renamed onto a redirect path
+        $this->assertSame([], $this->redirects());
+    }
+
+    public function test_command_treats_redirect_paths_as_available(): void
+    {
+        Redirect::create(['from_path' => '/product/foo', 'to_path' => '/product/bar']);
+        $this->product('foo-v2');
+        Artisan::call('products:strip-slug-versions', ['--apply' => true]);
+        $this->assertDatabaseHas('products', ['slug' => 'foo']);
+        $this->assertSame([], $this->redirects());
+    }
+
+    public function test_published_product_with_null_published_at_gets_a_301_from_command_and_editor(): void
+    {
+        $a = $this->live('legacy-a-v1');
+        $b = $this->live('legacy-b-v2');
+        Product::whereIn('id', [$a->id, $b->id])->update(['published_at' => null]); // legacy rows
+
+        Artisan::call('products:strip-slug-versions', ['--apply' => true]);
+        $this->assertSame('legacy-a', $a->fresh()->slug);
+        $this->assertSame('/product/legacy-a', $this->redirects()['/product/legacy-a-v1']);
+
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+        Livewire::test(EditProduct::class, ['record' => $b->fresh()->getRouteKey()])
+            ->fillForm(['slug' => 'renamed-b'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('/product/renamed-b', $this->redirects()['/product/legacy-b-v2'] ?? $this->redirects()['/product/legacy-b']);
+    }
+
+    public function test_set_review_sync_survives_a_store_rename_and_never_duplicates(): void
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+        $p = $this->live('a-v1');
+        $p->update(['external_id' => 'ea-hub:ea:7']);
+        $send = fn () => $this->withToken('k')->postJson('/api/internal/set-reviews/sync', [
+            'external_id' => 'ea-hub:ea:7', 'product_slug' => 'a-v1', 'slug' => 'a-v1-settings-guide', 'h1' => 'H',
+        ]);
+        $send()->assertSuccessful();
+        $id = SetReview::first()->id;
+
+        $p->update(['slug' => 'a']); // store rename; the hub still sends the old slug
+        $send()->assertSuccessful();
+
+        $this->assertSame(1, SetReview::count());
+        $this->assertSame($id, SetReview::first()->id);
+        $this->assertSame('a', SetReview::first()->product_slug);
+        $this->assertSame($p->id, SetReview::first()->product_id);
     }
 
     public function test_patterns_come_from_config(): void

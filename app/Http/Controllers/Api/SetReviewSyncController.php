@@ -16,6 +16,7 @@ class SetReviewSyncController extends Controller
     {
         $data = $request->validate([
             'product_slug' => ['required', 'string', 'max:255'],
+            'external_id' => ['nullable', 'string', 'max:191'],
             'slug' => ['nullable', 'string', 'max:255'],
             'h1' => ['nullable', 'string', 'max:255'],
             'meta_title' => ['nullable', 'string', 'max:255'],
@@ -31,11 +32,14 @@ class SetReviewSyncController extends Controller
             Log::warning('set review sync: ignored publish fields', ['product_slug' => $data['product_slug'], 'keys' => $ignored]);
         }
 
-        $product = Product::where('slug', $data['product_slug'])->first();
+        // external_id survives a store slug rename; the slug is only the fallback for legacy data.
+        $product = (isset($data['external_id']) ? Product::where('external_id', $data['external_id'])->first() : null)
+            ?? Product::where('slug', $data['product_slug'])->first();
 
         $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
 
-        $setReview = SetReview::firstOrNew(['product_slug' => $data['product_slug']]);
+        $setReview = ($product ? SetReview::where('product_id', $product->id)->first() : null)
+            ?? SetReview::firstOrNew(['product_slug' => $product?->slug ?? $data['product_slug']]);
         // Published in the store: a re-import changes nothing (slug and URL included), same as live products.
         if ($setReview->exists && $setReview->is_published) {
             Log::info('set review sync: re-import skipped, set review is published', ['set_review_id' => $setReview->id]);
@@ -46,6 +50,7 @@ class SetReviewSyncController extends Controller
         $setReview->fill(
             [
                 'product_id' => $product?->id,
+                'product_slug' => $product?->slug ?? $data['product_slug'],
                 'slug' => $slug,
                 'h1' => $data['h1'] ?? null,
                 'meta_title' => $data['meta_title'] ?? null,

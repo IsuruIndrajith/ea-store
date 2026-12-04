@@ -70,9 +70,14 @@ class Product extends Model
         });
 
         // Every path (editor, command, sync) goes through here: a slug change on a product that has been live
-        // keeps the old URL working (301) and keeps the set review linked.
+        // keeps the old URL working (301; published_at can be NULL on legacy rows, so status counts too) and keeps the set review linked.
+        // A live product always wins over an old redirect from the same path.
+        static::created(fn (Product $p) => Redirect::where('from_path', '/product/'.$p->slug)->delete());
         static::updated(function (Product $p) {
-            if ($p->wasChanged('slug') && $p->published_at !== null) {
+            if ($p->wasChanged('slug')) {
+                Redirect::where('from_path', '/product/'.$p->slug)->delete();
+            }
+            if ($p->wasChanged('slug') && ($p->published_at !== null || $p->status === self::PUBLISHED || $p->getOriginal('status') === self::PUBLISHED)) {
                 Redirect::productMoved($p->getOriginal('slug'), $p->slug);
             }
             if ($p->wasChanged('slug')) {
