@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class Redirect extends Model
@@ -22,6 +23,20 @@ class Redirect extends Model
             $r->to_path = self::normaliseTarget((string) $r->to_path);
             $r->status_code ??= 301;
             $r->validateRules();
+        });
+    }
+
+    /**
+     * A published product moved from /product/$old to /product/$new: 301 old -> new, no chains, no loops.
+     * Rows pointing at $old are re-pointed at $new; a row from $new (moving back) is removed.
+     */
+    public static function productMoved(string $old, string $new): void
+    {
+        [$from, $to] = ['/product/'.$old, '/product/'.$new];
+        DB::transaction(function () use ($from, $to) {
+            self::where('from_path', $to)->delete();
+            self::where('to_path', $from)->get()->each->update(['to_path' => $to]);
+            self::updateOrCreate(['from_path' => $from], ['to_path' => $to, 'status_code' => 301, 'is_active' => true]);
         });
     }
 

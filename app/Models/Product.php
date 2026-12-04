@@ -29,6 +29,14 @@ class Product extends Model
             ->filter(fn ($label, $f) => trim((string) $this->{$f}) === '')->values()->all();
     }
 
+    /** First unused slug of the form base-2, base-3 ... */
+    public static function freeSlug(string $base): string
+    {
+        for ($i = 2; self::where('slug', $base.'-'.$i)->exists(); $i++);
+
+        return $base.'-'.$i;
+    }
+
     /** The only place status changes. Admin-only, enforced here and not in the UI. */
     public function transitionTo(string $to, ?User $by): void
     {
@@ -58,6 +66,17 @@ class Product extends Model
             // Store-owned: set once when the product first goes live; the hub sync never sends it.
             if ($p->is_active && $p->published_at === null && ($p->isDirty('is_active') || ! $p->exists)) {
                 $p->published_at = now();
+            }
+        });
+
+        // Every path (editor, command, sync) goes through here: a slug change on a product that has been live
+        // keeps the old URL working (301) and keeps the set review linked.
+        static::updated(function (Product $p) {
+            if ($p->wasChanged('slug') && $p->published_at !== null) {
+                Redirect::productMoved($p->getOriginal('slug'), $p->slug);
+            }
+            if ($p->wasChanged('slug')) {
+                SetReview::where('product_slug', $p->getOriginal('slug'))->update(['product_slug' => $p->slug]);
             }
         });
     }

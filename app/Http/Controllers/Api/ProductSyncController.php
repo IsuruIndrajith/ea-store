@@ -56,7 +56,15 @@ class ProductSyncController extends Controller
 
         $match = $this->match($data);
         if ($match === false) {
-            return response()->json(['message' => 'Slug already used by another product.'], 422);
+            $owner = Product::where('slug', $data['slug'])->first();
+            $suggested = Product::freeSlug($data['slug']);
+
+            return response()->json([
+                'message' => "The slug \"{$data['slug']}\" is already used by another product ({$owner->name}, {$owner->external_id}). "
+                    ."Nothing was changed. If this is a new version of that EA, update that EA in ea-hub instead of creating a new one; otherwise rename this EA. Suggested free slug: {$suggested}.",
+                'errors' => ['slug' => ['Slug already used by another product.']],
+                'suggested_slug' => $suggested,
+            ], 422);
         }
         if ($match && $match->status !== Product::DRAFT) {
             return $this->frozen($match, $data, $ignored);

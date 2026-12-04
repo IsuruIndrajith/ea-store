@@ -16,6 +16,7 @@ use Filament\Forms\Components\Tabs;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\ImageColumn;
@@ -94,10 +95,15 @@ class ProductResource extends Resource
                         TextInput::make('slug')->label('Slug (URL)')->required()->maxLength(255)
                             ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true)
                             ->validationMessages(['regex' => 'Use lowercase letters, numbers and single hyphens only.'])
-                            ->disabled(fn (?Product $record) => $record?->published_at !== null)
-                            ->helperText(fn (?Product $record) => $record?->published_at !== null
-                                ? 'The URL is fixed after first publish. Ask an admin to add a redirect if it must change.'
-                                : 'Editable until the first publish. Editing locks it against ea-hub overwrites.'),
+                            ->live(debounce: 500)
+                            ->afterStateUpdated(fn ($livewire, $component) => $livewire->validateOnly($component->getStatePath()))
+                            ->prefix('/product/')
+                            ->hint(fn (?Product $record, Get $get) => $record?->published_at !== null && $get('slug') !== $record->slug
+                                ? 'Warning: this product is live. Changing the slug creates a 301 redirect from the old URL to the new one.'
+                                : null)
+                            ->hintColor('warning')
+                            ->helperText(fn (Get $get) => 'Public URL: '.rtrim((string) config('services.frontend_url'), '/').'/product/'.$get('slug')
+                                .'. Lowercase letters, numbers and hyphens. Editing locks it against ea-hub overwrites.'),
                         TextInput::make('meta_title')->label('SEO title')->maxLength(255)->live(debounce: 300)
                             ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
                             ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
