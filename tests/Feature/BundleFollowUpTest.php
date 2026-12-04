@@ -34,7 +34,7 @@ class BundleFollowUpTest extends TestCase
             'market' => 'XAUUSD', 'price_cents' => 100, 'sale_price_cents' => 100, 'is_active' => true]);
     }
 
-    /** The token cannot publish, so the helper plays the editor: it publishes in the store the way the old payload asked. */
+    /** The token cannot publish, so the helper plays the admin: it uses the same model method as the Filament Publish action. */
     private function sync(array $o = [])
     {
         $publish = $o['is_published'] ?? true;
@@ -43,7 +43,9 @@ class BundleFollowUpTest extends TestCase
             'hub_id' => 1, 'type' => 'bundle', 'name' => 'Alpha', 'slug' => 'alpha', 'items' => [],
         ]);
         if ($r->status() < 300) {
-            Bundle::where('hub_id', $o['hub_id'] ?? 1)->update(['is_published' => $publish]);
+            $admin = User::factory()->create();
+            $admin->forceFill(['is_admin' => true])->save();
+            Bundle::where('hub_id', $o['hub_id'] ?? 1)->first()->setPublished($publish, $admin);
         }
 
         return $r;

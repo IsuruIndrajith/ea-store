@@ -7,6 +7,7 @@ use App\Models\Bundle;
 use App\Services\CheckoutUrlBuilder;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
@@ -47,6 +48,32 @@ class EditBundle extends EditRecord
                 ->url(fn () => $this->testUrl())
                 ->openUrlInNewTab()
                 ->visible(fn () => $this->testUrl() !== null),
+            Action::make('publish')
+                ->label('Publish')->color('success')->icon('heroicon-o-globe-alt')
+                ->visible(fn () => (bool) auth()->user()?->is_admin && ! $this->record->is_published)
+                ->requiresConfirmation()
+                ->action(function () {
+                    // Save first so the guard sees what the admin sees (the form already requires these once published).
+                    $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+                    $this->record->refresh();
+                    $error = empty($this->record->checkout_product_id) ? BundleResource::MSG_NO_ID
+                        : ($this->record->products()->count() === 0 ? BundleResource::MSG_NO_EAS : null);
+                    if ($error) {
+                        Notification::make()->danger()->title('Cannot publish. '.$error)->body('Your changes were saved.')->send();
+
+                        return;
+                    }
+                    $this->record->setPublished(true, auth()->user());
+                    Notification::make()->success()->title('Published')->send();
+                }),
+            Action::make('unpublish')
+                ->label('Unpublish')->color('danger')->icon('heroicon-o-eye-slash')
+                ->visible(fn () => (bool) auth()->user()?->is_admin && $this->record->is_published)
+                ->requiresConfirmation()
+                ->action(function () {
+                    $this->record->setPublished(false, auth()->user());
+                    Notification::make()->success()->title('Unpublished')->send();
+                }),
             Action::make('release')
                 ->label('Release to ea-hub')
                 ->icon('heroicon-o-lock-open')

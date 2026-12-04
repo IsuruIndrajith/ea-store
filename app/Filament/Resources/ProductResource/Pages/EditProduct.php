@@ -47,7 +47,8 @@ class EditProduct extends EditRecord
                     }
                     $this->record->transitionTo($to, auth()->user());
                 } catch (\DomainException $e) {
-                    Notification::make()->danger()->title($e->getMessage())->send();
+                    Notification::make()->danger()->title($e->getMessage())
+                        ->body($to === Product::PUBLISHED ? 'Your changes were saved.' : null)->send();
 
                     return;
                 }

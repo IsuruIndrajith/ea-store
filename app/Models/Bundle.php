@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 
 class Bundle extends Model
@@ -14,6 +15,15 @@ class Bundle extends Model
     protected function casts(): array
     {
         return ['is_published' => 'boolean', 'locked_fields' => 'array', 'plans' => 'array', 'skipped_items' => 'array'];
+    }
+
+    /** The only place visibility changes (used by the Filament actions). Admin-only, enforced here and not in the UI. */
+    public function setPublished(bool $published, ?User $by): void
+    {
+        if (! $by?->is_admin) {
+            throw new AuthorizationException('Only admins can publish or unpublish.');
+        }
+        $this->update(['is_published' => $published]);
     }
 
     public function products()
