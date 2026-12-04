@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\BundleResource;
+use App\Filament\Resources\BundleResource\Pages\EditBundle;
 use App\Filament\Resources\ProductResource\Pages\EditProduct;
 use App\Filament\Resources\ProductResource\Pages\ListProducts;
 use App\Models\Bundle;
@@ -509,5 +511,58 @@ class DraftWorkflowTest extends TestCase
         $t = Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertActionVisible('unpublish');
         $this->actingAs($this->user(false));
         $t->assertActionHidden('unpublish');
+    }
+
+    public function test_r1_bundle_publish_is_admin_only_and_the_public_api_follows(): void
+    {
+        $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', [
+            'hub_id' => 7, 'type' => 'membership', 'name' => 'M', 'slug' => 'mem', 'checkout_product_id' => '99',
+            'items' => [],
+        ])->assertSuccessful();
+        $bundle = Bundle::first();
+        $this->getJson('/api/memberships/mem')->assertNotFound();
+
+        try {
+            $bundle->setPublished(true, $this->user(false));
+            $this->fail('non-admin must be refused');
+        } catch (AuthorizationException) {
+        }
+    }
+
+    public function test_r1_bundle_publish_and_unpublish_actions_for_admin_only(): void
+    {
+        $product = $this->product(['status' => 'published']);
+        $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', [
+            'hub_id' => 7, 'type' => 'membership', 'name' => 'M', 'slug' => 'mem', 'checkout_product_id' => '99',
+            'items' => [['ea_slug' => $product->slug, 'position' => 0]],
+        ])->assertSuccessful();
+        $bundle = Bundle::first();
+        $this->assertFalse($bundle->is_published);
+        $this->getJson('/api/memberships/mem')->assertNotFound();
+
+        $this->actingAs($this->user(false));
+        $page = Livewire::test(EditBundle::class, ['record' => $bundle->getRouteKey()]);
+        $page->assertActionHidden('publish');
+        $this->assertFalse($bundle->fresh()->is_published);
+
+        $this->actingAs($this->user(true));
+        $page = Livewire::test(EditBundle::class, ['record' => $bundle->getRouteKey()]);
+        $page->assertActionVisible('publish')->assertActionHidden('unpublish')->callAction('publish');
+        $this->assertTrue($bundle->fresh()->is_published);
+        $this->getJson('/api/memberships/mem')->assertOk();
+
+        $page->assertActionVisible('unpublish')->callAction('unpublish');
+        $this->assertFalse($bundle->fresh()->is_published);
+        $this->getJson('/api/memberships/mem')->assertNotFound();
+    }
+
+    public function test_r1_bundle_publish_without_product_id_is_refused_with_saved_note(): void
+    {
+        $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', ['hub_id' => 7, 'type' => 'bundle', 'name' => 'B', 'slug' => 'b'])->assertSuccessful();
+        $bundle = Bundle::first();
+        $this->actingAs($this->user(true));
+        Livewire::test(EditBundle::class, ['record' => $bundle->getRouteKey()])
+            ->callAction('publish')->assertNotified('Cannot publish. '.BundleResource::MSG_NO_ID);
+        $this->assertFalse($bundle->fresh()->is_published);
     }
 }

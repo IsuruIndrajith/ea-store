@@ -36,6 +36,12 @@ class SetReviewSyncController extends Controller
         $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
 
         $setReview = SetReview::firstOrNew(['product_slug' => $data['product_slug']]);
+        // Published in the store: a re-import changes nothing (slug and URL included), same as live products.
+        if ($setReview->exists && $setReview->is_published) {
+            Log::info('set review sync: re-import skipped, set review is published', ['set_review_id' => $setReview->id]);
+
+            return (new SetReviewResource($setReview))->additional(['frozen' => true]);
+        }
         $setReview->exists || $setReview->is_published = false; // new records land unpublished; existing keep the store value
         $setReview->fill(
             [

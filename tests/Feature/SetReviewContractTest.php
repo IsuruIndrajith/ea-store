@@ -64,9 +64,29 @@ class SetReviewContractTest extends TestCase
         $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => false]);
 
         SetReview::where('product_slug', 'live-ea')->update(['is_published' => true]);
-        Log::shouldReceive('warning')->never();
-        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', ['product_slug' => 'live-ea', 'meta_title' => 'T2'])->assertSuccessful();
-        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => true, 'meta_title' => 'T2']);
+    }
+
+    public function test_set_review_sync_into_a_published_one_changes_nothing_and_the_live_url_stays_up(): void
+    {
+        SetReview::create(['product_slug' => 'live-ea', 'slug' => 'live-settings', 'is_published' => true, 'h1' => 'Old', 'content' => ['a' => 1]]);
+        $before = SetReview::first()->toArray();
+        Log::shouldReceive('info')->once()->with('set review sync: re-import skipped, set review is published', \Mockery::type('array'));
+
+        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', [
+            'product_slug' => 'live-ea', 'slug' => 'new-slug', 'h1' => 'New', 'meta_title' => 'T2', 'content' => ['a' => 2],
+        ])->assertSuccessful()->assertJsonPath('frozen', true);
+
+        $this->assertSame($before, SetReview::first()->toArray());
+        $this->getJson('/api/set-reviews/live-settings')->assertOk();
+        $this->getJson('/api/set-reviews/new-slug')->assertNotFound();
+    }
+
+    public function test_set_review_sync_into_an_unpublished_one_still_updates(): void
+    {
+        SetReview::create(['product_slug' => 'd-ea', 'slug' => 'd-old', 'is_published' => false]);
+        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', ['product_slug' => 'd-ea', 'slug' => 'd-new', 'meta_title' => 'T2'])
+            ->assertSuccessful()->assertJsonMissingPath('frozen');
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'd-ea', 'slug' => 'd-new', 'meta_title' => 'T2', 'is_published' => false]);
     }
 
     public function test_set_review_sync_missing_product_slug_returns_422(): void
