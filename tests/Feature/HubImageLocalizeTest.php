@@ -65,6 +65,7 @@ class HubImageLocalizeTest extends TestCase
         $this->assertStringContainsString('https://evil.test/x.png', $ext['description_md']);
         // second sync hit the network only on the first pass (3 downloads)
         Http::assertSentCount(3);
+        Product::first()->update(['status' => 'published']);
         $api = $this->getJson('/api/products/img-ea')->json();
         $this->assertStringStartsWith('https://api.test/images/eas/img-ea/gallery/', $api['data']['extended']['images'][0]['url']);
     }
@@ -150,7 +151,7 @@ class HubImageLocalizeTest extends TestCase
     {
         Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
         Product::create(['slug' => 'img-ea', 'name' => 'Img', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
-            'price_cents' => 1, 'sale_price_cents' => 1, 'is_active' => true,
+            'price_cents' => 1, 'sale_price_cents' => 1, 'status' => 'draft',
             'locked_fields' => ['extended.images', 'extended.description_md'],
             'extended' => ['images' => [['url' => '/images/eas/img-ea/gallery/mine.png']], 'description_md' => 'mine']]);
 

@@ -59,7 +59,7 @@ class CheckoutTest extends TestCase
 
     public function test_sync_explicit_null_clears_checkout_product_id(): void
     {
-        $this->makeProduct(['slug' => 'gold-ea', 'checkout_product_id' => '1261']);
+        $this->makeProduct(['slug' => 'gold-ea', 'checkout_product_id' => '1261', 'status' => 'draft']);
 
         $this->withToken(self::INTERNAL_KEY)
             ->postJson('/api/internal/products/sync', [

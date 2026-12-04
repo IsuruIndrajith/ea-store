@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\ProductResource\Pages;
 
 use App\Filament\Resources\ProductResource;
+use App\Models\Product;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Storage;
@@ -32,7 +34,29 @@ class EditProduct extends EditRecord
 
     protected function getHeaderActions(): array
     {
+        $move = fn (string $name, string $label, string $to, string $color, string $icon) => Action::make($name)
+            ->label($label)->color($color)->icon($icon)
+            ->visible(fn () => (bool) auth()->user()?->is_admin && in_array($to, Product::TRANSITIONS[$this->record->status] ?? [], true))
+            ->requiresConfirmation()
+            ->action(function () use ($to, $label) {
+                try {
+                    $this->record->transitionTo($to, auth()->user());
+                } catch (\DomainException $e) {
+                    Notification::make()->danger()->title($e->getMessage())->send();
+
+                    return;
+                }
+                $this->record->refresh();
+                Notification::make()->success()->title($label.' done')->send();
+            });
+
         return [
+            $move('submit_for_review', 'Submit for review', Product::IN_REVIEW, 'info', 'heroicon-o-paper-airplane'),
+            $move('publish', 'Publish', Product::PUBLISHED, 'success', 'heroicon-o-globe-alt'),
+            $move('back_to_draft', 'Back to draft', Product::DRAFT, 'gray', 'heroicon-o-arrow-uturn-left')
+                ->visible(fn () => $this->record->status === Product::IN_REVIEW),
+            $move('unpublish', 'Unpublish', Product::DRAFT, 'danger', 'heroicon-o-eye-slash')
+                ->visible(fn () => $this->record->status === Product::PUBLISHED),
             Action::make('release')
                 ->label('Release to ea-hub')
                 ->icon('heroicon-o-lock-open')
@@ -155,6 +179,7 @@ class EditProduct extends EditRecord
         ];
         unset($data['ea_cat_groups'], $data['currency_pair_ids']);
 
+        $lock('slug', ! $this->record->published_at && ($data['slug'] ?? $this->record->slug) !== $this->record->slug);
         $lock('short_description', $norm($data['short_description'] ?? '') !== $norm($this->record->short_description ?? $stored['short_description'] ?? ''));
         $lock('meta_title', $norm($data['meta_title'] ?? '') !== $norm($this->record->meta_title));
         $lock('meta_description', $norm($data['meta_description'] ?? '') !== $norm($this->record->meta_description));
