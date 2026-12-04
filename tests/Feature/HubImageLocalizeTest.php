@@ -145,6 +145,20 @@ class HubImageLocalizeTest extends TestCase
         $this->assertFalse(HubImageLocalizer::isHubUrl('http://ea-hub.test/a.png'));
         $this->assertFalse(HubImageLocalizer::isHubUrl('https://ea-hub.test.evil.test/a.png'));
     }
+
+    public function test_locked_fields_are_not_downloaded(): void
+    {
+        Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
+        Product::create(['slug' => 'img-ea', 'name' => 'Img', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
+            'price_cents' => 1, 'sale_price_cents' => 1, 'is_active' => true,
+            'locked_fields' => ['extended.images', 'extended.description_md'],
+            'extended' => ['images' => [['url' => '/images/eas/img-ea/gallery/mine.png']], 'description_md' => 'mine']]);
+
+        $this->sync($this->ext())->assertSuccessful();
+
+        Http::assertNothingSent();
+        $this->assertSame('mine', Product::first()->extended['description_md']);
+    }
 }
 
 class ProductResourceProbe

@@ -46,7 +46,36 @@ class ProductSyncController extends Controller
 
         TaxonomySync::validate($data);
 
+        $data = $this->localizeImages($data);
+
         return DB::transaction(fn () => $this->store($data));
+    }
+
+    /** Downloads run before the DB transaction so slow hub requests never hold a lock. */
+    private function localizeImages(array $data): array
+    {
+        $locked = Product::where('slug', $data['slug'])->value('locked_fields') ?? [];
+        $img = app(HubImageLocalizer::class);
+        $slug = $data['slug'];
+        // Locked fields are skipped: the stored value wins in store() anyway.
+        if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
+            $data['thumbnail_url'] = $img->localize($data['thumbnail_url'], $slug, 'thumb');
+        }
+        if (is_array($data['extended'] ?? null)) {
+            if (is_array($data['extended']['images'] ?? null) && ! in_array('extended.images', $locked, true)) {
+                $data['extended']['images'] = $img->images($data['extended']['images'], $slug);
+            }
+            foreach ($data['extended'] as $k => $v) {
+                if ($k !== 'images' && ! in_array($k === 'short_description' ? $k : "extended.$k", $locked, true)) {
+                    $data['extended'][$k] = $img->markdownTree($v, $slug);
+                }
+            }
+        }
+        if (is_array($data['set_review_data'] ?? null)) {
+            $data['set_review_data'] = $img->markdownTree($data['set_review_data'], $slug);
+        }
+
+        return $data;
     }
 
     private function store(array $data): ProductResource
@@ -93,20 +122,6 @@ class ProductSyncController extends Controller
                 $updateData[$key] = $data[$key];
             }
         }
-
-        // Copy hub-hosted images into our own disk (idempotent); failures keep the original URL.
-        $img = app(HubImageLocalizer::class);
-        $slug = $data['slug'];
-        if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
-            $updateData['thumbnail_url'] = $img->localize($data['thumbnail_url'], $slug, 'thumb');
-        }
-        if (is_array($data['extended'] ?? null)) {
-            if (is_array($data['extended']['images'] ?? null)) {
-                $data['extended']['images'] = $img->images($data['extended']['images'], $slug);
-            }
-            $data['extended'] = $img->markdownTree($data['extended'], $slug);
-        }
-        $updateData['set_review_data'] = $img->markdownTree($updateData['set_review_data'], $slug);
 
         // extended: payload replaces it, except locked sub-keys keep their stored value.
         $extended = $data['extended'] ?? null;

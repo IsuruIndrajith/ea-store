@@ -43,7 +43,7 @@ class HubImageLocalizer
             return null;
         }
         try {
-            $res = Http::timeout(15)->withoutRedirecting()->get($url);
+            $res = Http::connectTimeout(5)->timeout(15)->withoutRedirecting()->get($url);
             $body = $res->body();
             $mime = $res->successful() && $body !== '' && strlen($body) <= self::MAX_BYTES
                 ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) : null;
