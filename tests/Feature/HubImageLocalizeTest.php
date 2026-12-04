@@ -113,6 +113,38 @@ class HubImageLocalizeTest extends TestCase
         $this->assertCount(3, $out, json_encode($out));
         $this->assertSame(['I1', 'I2', 'I3'], array_column($out, 'alt_text'));
     }
+
+    public function test_backfill_apply_leaves_no_orphan_file_for_dropped_duplicate(): void
+    {
+        Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
+        Storage::disk('ea_images')->put('od/gallery/l1.png', $this->png);
+        Product::create(['slug' => 'od', 'name' => 'B', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
+            'price_cents' => 1, 'sale_price_cents' => 1, 'is_active' => true, 'extended' => ['images' => [
+                ['url' => '/images/eas/od/gallery/l1.png', 'alt_text' => 'I'],
+                ['url' => self::HUB.'/storage/1/x.png', 'alt_text' => 'I'],
+            ]]]);
+
+        $this->artisan('products:localize-hub-images', ['--apply' => true])->assertSuccessful();
+
+        $this->assertCount(1, Product::first()->extended['images']);
+        $this->assertSame(['od/gallery/l1.png'], Storage::disk('ea_images')->allFiles());
+    }
+
+    public function test_hostile_slug_is_rejected_with_422(): void
+    {
+        Http::fake();
+        $this->sync(['images' => [['url' => self::HUB.'/storage/1/a.png']]], ['slug' => '../../x'])->assertStatus(422);
+        Http::assertNothingSent();
+    }
+
+    public function test_allow_list_requires_same_scheme_host_and_port(): void
+    {
+        $this->assertTrue(HubImageLocalizer::isHubUrl(self::HUB.'/a.png'));
+        $this->assertTrue(HubImageLocalizer::isHubUrl('https://EA-HUB.test:443/a.png'));
+        $this->assertFalse(HubImageLocalizer::isHubUrl('https://ea-hub.test:8443/a.png'));
+        $this->assertFalse(HubImageLocalizer::isHubUrl('http://ea-hub.test/a.png'));
+        $this->assertFalse(HubImageLocalizer::isHubUrl('https://ea-hub.test.evil.test/a.png'));
+    }
 }
 
 class ProductResourceProbe

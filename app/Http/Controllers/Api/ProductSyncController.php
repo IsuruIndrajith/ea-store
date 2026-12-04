@@ -16,7 +16,7 @@ class ProductSyncController extends Controller
     public function __invoke(Request $request): ProductResource
     {
         $data = $request->validate([
-            'slug' => ['required', 'string', 'max:255'],
+            'slug' => ['required', 'string', 'max:255', 'alpha_dash:ascii'],
             'name' => ['required', 'string', 'max:255'],
             'version' => ['required', 'string', 'max:50'],
             'platform' => ['required', 'string', 'max:50'],

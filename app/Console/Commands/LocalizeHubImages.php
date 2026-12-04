@@ -37,9 +37,6 @@ class LocalizeHubImages extends Command
                     }
                     $hash = md5($img['body']);
                     $this->line("[{$p->slug}] download $url");
-                    if ($apply) {
-                        $row['url'] = $loc->localize($url, $p->slug);
-                    }
                 } elseif (str_starts_with($url, '/images/eas/')) {
                     $rel = substr($url, strlen('/images/eas/'));
                     $hash = $disk->exists($rel) ? md5((string) $disk->get($rel)) : null;
@@ -48,6 +45,10 @@ class LocalizeHubImages extends Command
                     $this->warn("[{$p->slug}] remove duplicate row $url");
 
                     continue;
+                }
+                // Write the file only for rows that survive dedupe, so dropped rows leave no orphans.
+                if ($apply && HubImageLocalizer::isHubUrl($url)) {
+                    $row['url'] = $loc->localize($url, $p->slug);
                 }
                 $hash !== null && $seen[$hash] = true;
                 $kept[] = $row;

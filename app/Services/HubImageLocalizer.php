@@ -16,11 +16,18 @@ class HubImageLocalizer
 
     public static function isHubUrl(?string $url): bool
     {
-        $hub = parse_url((string) config('services.hub.url'), PHP_URL_HOST);
-        $parts = parse_url((string) $url);
+        $origin = function (?string $u): ?string {
+            $p = parse_url((string) $u);
+            $scheme = strtolower($p['scheme'] ?? '');
+            if (! in_array($scheme, ['http', 'https'], true) || empty($p['host'])) {
+                return null;
+            }
 
-        return $hub && in_array($parts['scheme'] ?? '', ['http', 'https'], true)
-            && strcasecmp($parts['host'] ?? '', $hub) === 0;
+            return $scheme.'://'.strtolower($p['host']).':'.($p['port'] ?? ($scheme === 'https' ? 443 : 80));
+        };
+        $hub = $origin(config('services.hub.url'));
+
+        return $hub !== null && $hub === $origin($url);
     }
 
     /** Local path on the ea_images disk for a source URL (stable: hash of the source path), without extension. */
