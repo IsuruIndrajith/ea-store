@@ -136,6 +136,41 @@ class SlugVersionTest extends TestCase
         $this->assertSame($p->id, SetReview::first()->product_id);
     }
 
+    public function test_hub_resync_with_the_old_slug_after_apply_claims_the_same_product(): void
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+        $legacy = $this->live('legacy-mt5-v13'); // external_id NULL, as on the dev DB
+
+        $this->artisan('products:strip-slug-versions', ['--apply' => true])
+            ->expectsOutputToContain('legacy-mt5-v13')
+            ->assertSuccessful();
+        $this->assertSame('legacy-mt5', $legacy->fresh()->slug);
+
+        $this->withToken('k')->postJson('/api/internal/products/sync', [
+            'external_id' => 'ea-hub:ea:5', 'slug' => 'legacy-mt5-v13', 'name' => 'Legacy', 'version' => 'v13', 'platform' => 'MT5',
+            'market' => 'XAUUSD', 'price_cents' => 4900, 'sale_price_cents' => 4900,
+        ])->assertSuccessful();
+
+        $this->assertSame(1, Product::count());
+        $this->assertSame('ea-hub:ea:5', $legacy->fresh()->external_id);
+        $this->assertSame(['/product/legacy-mt5-v13' => '/product/legacy-mt5'], $this->redirects());
+
+        $send = fn () => $this->withToken('k')->postJson('/api/internal/set-reviews/sync', [
+            'external_id' => 'ea-hub:ea:5', 'product_slug' => 'legacy-mt5-v13', 'slug' => 'legacy-mt5-v13-settings-guide', 'h1' => 'H',
+        ]);
+        $send()->assertSuccessful();
+        $send()->assertSuccessful();
+        $this->assertSame(1, SetReview::count());
+        $this->assertSame($legacy->id, SetReview::first()->product_id);
+    }
+
+    public function test_apply_table_shows_old_slug_in_the_old_column(): void
+    {
+        $this->live('tbl-v1');
+        Artisan::call('products:strip-slug-versions', ['--apply' => true]);
+        $this->assertMatchesRegularExpression('/\|\s*\d+\s*\|\s*published\s*\|\s*tbl-v1\s*\|\s*tbl\s*\|\s*renamed/', Artisan::output());
+    }
+
     public function test_patterns_come_from_config(): void
     {
         config(['slugs.version_patterns' => []]);

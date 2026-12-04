@@ -28,6 +28,7 @@ class StripSlugVersions extends Command
         foreach ($rows as $r) {
             /** @var Product $p */
             $p = $r['p'];
+            $old = $p->slug;
             $why = match (true) {
                 $r['new'] === '' => 'empty result',
                 $targets[$r['new']] > 1 => 'two products propose the same slug',
@@ -38,7 +39,7 @@ class StripSlugVersions extends Command
                 DB::transaction(fn () => $p->update(['slug' => $r['new']])); // model event creates the 301 in the same transaction
                 $renamed++;
             }
-            $table[] = [$p->id, $p->status, $p->slug, $r['new'], $why ? "COLLISION: $why (skipped)" : ($apply ? 'renamed' : 'ok')];
+            $table[] = [$p->id, $p->status, $old, $r['new'], $why ? "COLLISION: $why (skipped)" : ($apply ? 'renamed' : 'ok')];
         }
 
         $table ? $this->table(['id', 'status', 'old slug', 'proposed slug', 'result'], $table) : $this->line('No slug contains a version token.');

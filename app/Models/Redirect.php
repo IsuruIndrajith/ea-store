@@ -40,6 +40,15 @@ class Redirect extends Model
         });
     }
 
+    /** The product an active /product/{slug} redirect points to (a renamed product's old slug), or null. */
+    public static function productBehind(string $slug): ?Product
+    {
+        $row = self::where('from_path', '/product/'.$slug)->where('is_active', true)->first();
+        $target = $row ? self::targetPath($row->to_path) : null;
+
+        return $target && preg_match('#^/product/([^/]+)$#', $target, $m) ? Product::where('slug', $m[1])->first() : null;
+    }
+
     /** Leading slash, no host, query, fragment or trailing slash. */
     public static function normalise(string $path): string
     {
