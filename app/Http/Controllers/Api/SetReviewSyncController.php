@@ -7,6 +7,7 @@ use App\Http\Resources\SetReviewResource;
 use App\Models\Product;
 use App\Models\SetReview;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class SetReviewSyncController extends Controller
@@ -21,16 +22,22 @@ class SetReviewSyncController extends Controller
             'meta_description' => ['nullable', 'string'],
             'focus_keyword' => ['nullable', 'string', 'max:255'],
             'thumbnail_url' => ['nullable', 'string', 'max:500'],
-            'is_published' => ['boolean'],
             'content' => ['nullable', 'array'],
         ]);
+
+        // The import token can never change visibility: dropped and logged, like the product sync.
+        $ignored = array_values(array_intersect(['is_published', 'status', 'published_at'], array_keys($request->all())));
+        if ($ignored) {
+            Log::warning('set review sync: ignored publish fields', ['product_slug' => $data['product_slug'], 'keys' => $ignored]);
+        }
 
         $product = Product::where('slug', $data['product_slug'])->first();
 
         $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
 
-        $setReview = SetReview::updateOrCreate(
-            ['product_slug' => $data['product_slug']],
+        $setReview = SetReview::firstOrNew(['product_slug' => $data['product_slug']]);
+        $setReview->exists || $setReview->is_published = false; // new records land unpublished; existing keep the store value
+        $setReview->fill(
             [
                 'product_id' => $product?->id,
                 'slug' => $slug,
@@ -39,10 +46,9 @@ class SetReviewSyncController extends Controller
                 'meta_description' => $data['meta_description'] ?? null,
                 'focus_keyword' => $data['focus_keyword'] ?? null,
                 'thumbnail_url' => $data['thumbnail_url'] ?? null,
-                'is_published' => $data['is_published'] ?? false,
                 'content' => $data['content'] ?? null,
             ]
-        );
+        )->save();
 
         return new SetReviewResource($setReview);
     }

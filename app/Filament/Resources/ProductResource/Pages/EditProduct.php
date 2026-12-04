@@ -34,12 +34,17 @@ class EditProduct extends EditRecord
 
     protected function getHeaderActions(): array
     {
+        $admin = fn () => (bool) auth()->user()?->is_admin;
         $move = fn (string $name, string $label, string $to, string $color, string $icon) => Action::make($name)
             ->label($label)->color($color)->icon($icon)
-            ->visible(fn () => (bool) auth()->user()?->is_admin && in_array($to, Product::TRANSITIONS[$this->record->status] ?? [], true))
+            ->visible(fn () => $admin() && in_array($to, Product::TRANSITIONS[$this->record->status] ?? [], true))
             ->requiresConfirmation()
             ->action(function () use ($to, $label) {
                 try {
+                    // The gate must see what the admin sees: validate and save the form first (a validation error stops here).
+                    if ($to === Product::PUBLISHED) {
+                        $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+                    }
                     $this->record->transitionTo($to, auth()->user());
                 } catch (\DomainException $e) {
                     Notification::make()->danger()->title($e->getMessage())->send();
@@ -54,9 +59,9 @@ class EditProduct extends EditRecord
             $move('submit_for_review', 'Submit for review', Product::IN_REVIEW, 'info', 'heroicon-o-paper-airplane'),
             $move('publish', 'Publish', Product::PUBLISHED, 'success', 'heroicon-o-globe-alt'),
             $move('back_to_draft', 'Back to draft', Product::DRAFT, 'gray', 'heroicon-o-arrow-uturn-left')
-                ->visible(fn () => $this->record->status === Product::IN_REVIEW),
+                ->visible(fn () => $admin() && $this->record->status === Product::IN_REVIEW),
             $move('unpublish', 'Unpublish', Product::DRAFT, 'danger', 'heroicon-o-eye-slash')
-                ->visible(fn () => $this->record->status === Product::PUBLISHED),
+                ->visible(fn () => $admin() && $this->record->status === Product::PUBLISHED),
             Action::make('release')
                 ->label('Release to ea-hub')
                 ->icon('heroicon-o-lock-open')

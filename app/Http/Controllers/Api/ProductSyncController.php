@@ -19,7 +19,7 @@ class ProductSyncController extends Controller
     {
         $data = $request->validate([
             'external_id' => ['nullable', 'string', 'max:191'],
-            'slug' => ['required', 'string', 'max:255', 'alpha_dash:ascii'],
+            'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
             'name' => ['required', 'string', 'max:255'],
             'version' => ['required', 'string', 'max:50'],
             'platform' => ['required', 'string', 'max:50'],
@@ -79,7 +79,15 @@ class ProductSyncController extends Controller
             return null;
         }
 
-        return $ext !== null && $bySlug->external_id !== null ? false : $bySlug;
+        // Without an external_id a slug match is only allowed on an unowned product: an owned draft is never taken over.
+        if ($bySlug->external_id !== null && ($ext !== null || $bySlug->status === Product::DRAFT)) {
+            return false;
+        }
+        if ($ext !== null && $bySlug->status !== Product::DRAFT) {
+            Log::warning('product sync: unowned live product claimed by slug', ['product_id' => $bySlug->id, 'external_id' => $ext, 'status' => $bySlug->status]);
+        }
+
+        return $bySlug;
     }
 
     /** In review or published: a re-import changes nothing but the identity link, and is logged. */

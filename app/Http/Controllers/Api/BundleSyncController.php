@@ -23,7 +23,6 @@ class BundleSyncController extends Controller
             'short_description' => ['nullable', 'string'],
             'long_description' => ['nullable', 'string'],
             'image_url' => ['nullable', 'url:http,https', 'max:500'],
-            'is_published' => ['required', 'boolean'],
             'meta_title' => ['nullable', 'string', 'max:255'],
             'meta_description' => ['nullable', 'string'],
             'price_cents' => ['nullable', 'integer', 'min:0'],
@@ -38,6 +37,12 @@ class BundleSyncController extends Controller
             'items.*.position' => ['required', 'integer', 'min:0', 'max:65535'],
         ]);
 
+        // The import token can never change visibility: dropped and logged, like the product sync.
+        $ignored = array_values(array_intersect(['is_published', 'status', 'published_at'], array_keys($request->all())));
+        if ($ignored) {
+            Log::warning('bundle sync: ignored publish fields', ['hub_id' => $data['hub_id'], 'keys' => $ignored]);
+        }
+
         if ($data['type'] === 'bundle' && ! empty($data['plans'])) {
             throw ValidationException::withMessages(['plans' => 'Plans are only allowed for memberships.']);
         }
@@ -48,11 +53,12 @@ class BundleSyncController extends Controller
 
         return DB::transaction(function () use ($data) {
             $bundle = Bundle::firstOrNew(['hub_id' => $data['hub_id']]);
+            $bundle->exists || $bundle->is_published = false; // new records land unpublished; existing keep the store value
             $locked = $bundle->locked_fields ?? [];
             $skippedLocked = [];
 
             // Absent key = untouched; hub-owned keys always written when present.
-            foreach (['type', 'name', 'slug', 'is_published', 'price_cents'] as $k) {
+            foreach (['type', 'name', 'slug', 'price_cents'] as $k) {
                 if (array_key_exists($k, $data)) {
                     $bundle->$k = $data[$k];
                 }

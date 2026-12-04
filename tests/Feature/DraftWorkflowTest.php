@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\ProductResource\Pages\EditProduct;
 use App\Filament\Resources\ProductResource\Pages\ListProducts;
+use App\Models\Bundle;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -11,6 +12,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -353,5 +355,159 @@ class DraftWorkflowTest extends TestCase
             ->assertTableColumnDoesNotExist('is_active')
             ->filterTable('status', 'published')
             ->assertCanSeeTableRecords([$pub])->assertCanNotSeeTableRecords([$d]);
+    }
+
+    // --- Fix cycle 1 ---------------------------------------------------------
+
+    private function tax(string $slug, array $o = [])
+    {
+        return $this->withToken(self::KEY)->postJson("/api/internal/products/$slug/taxonomy", $o + ['ea_categories' => ['forex-ea-mt5']]);
+    }
+
+    public function test_m1_taxonomy_endpoint_changes_a_draft_but_not_in_review_or_published(): void
+    {
+        $this->product(['external_id' => 'ea-hub:ea:1']);
+        $this->tax('dw-ea', ['external_id' => 'ea-hub:ea:1'])->assertOk()->assertJsonMissingPath('frozen');
+        $this->assertSame(['forex-ea-mt5'], Product::first()->eaCategories()->pluck('slug')->all());
+
+        foreach (['in_review', 'published'] as $status) {
+            $p = Product::first();
+            $p->update(['status' => $status]);
+            $p->eaCategories()->sync([]);
+            $this->tax('dw-ea', ['external_id' => 'ea-hub:ea:1'])->assertOk()->assertJsonPath('frozen', true);
+            $this->assertSame(0, $p->eaCategories()->count());
+        }
+    }
+
+    public function test_m1_taxonomy_endpoint_resolves_by_external_id_and_slug_only_when_unowned(): void
+    {
+        $this->product(['slug' => 'renamed', 'external_id' => 'ea-hub:ea:1']);
+        $this->product(['slug' => 'dw-ea', 'external_id' => 'ea-hub:ea:2']);
+        $this->tax('dw-ea', ['external_id' => 'ea-hub:ea:1'])->assertOk()->assertJsonPath('data.slug', 'renamed');
+        $this->tax('dw-ea')->assertNotFound(); // owned by ea:2, no identity sent
+        Product::where('slug', 'dw-ea')->update(['external_id' => null]);
+        $this->tax('dw-ea')->assertOk()->assertJsonPath('data.slug', 'dw-ea');
+    }
+
+    public function test_m1_taxonomy_endpoint_unknown_external_id_does_not_fall_back_to_an_owned_slug(): void
+    {
+        $this->product(['external_id' => 'ea-hub:ea:2']);
+        $this->tax('dw-ea', ['external_id' => 'ea-hub:ea:9'])->assertNotFound();
+    }
+
+    public function test_m2_bundle_token_cannot_publish_and_does_not_unpublish(): void
+    {
+        $bundle = fn (array $o = []) => $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', $o + [
+            'hub_id' => 5, 'type' => 'bundle', 'name' => 'B', 'slug' => 'b',
+        ])->assertSuccessful();
+
+        $bundle(['is_published' => true, 'status' => 'published']);
+        $this->assertFalse(Bundle::first()->is_published);
+        Bundle::first()->update(['is_published' => true]);
+        $bundle(['is_published' => false]);
+        $this->assertTrue(Bundle::first()->is_published);
+        $bundle(['name' => 'B2']);
+        $this->assertTrue(Bundle::first()->is_published);
+    }
+
+    public function test_m2_bundle_sync_logs_ignored_fields(): void
+    {
+        Log::shouldReceive('warning')->once()->with('bundle sync: ignored publish fields', \Mockery::on(fn ($c) => $c['keys'] === ['is_published']));
+        $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', [
+            'hub_id' => 5, 'type' => 'bundle', 'name' => 'B', 'slug' => 'b', 'is_published' => true,
+        ])->assertSuccessful();
+    }
+
+    public function test_m1_is_active_alone_cannot_publish_an_existing_product(): void
+    {
+        $p = $this->product();
+        $p->update(['is_active' => true]);
+        $this->assertSame(['draft', false, null], [$p->fresh()->status, $p->fresh()->is_active, $p->fresh()->published_at]);
+        $this->getJson('/api/products/dw-ea')->assertNotFound();
+
+        $p->update(['status' => 'published']);
+        $p->update(['is_active' => false]);
+        $this->assertSame(['published', true], [$p->fresh()->status, $p->fresh()->is_active]);
+    }
+
+    public function test_m2_payload_without_external_id_never_matches_a_draft_owned_by_another(): void
+    {
+        $this->product(['external_id' => 'ea-hub:ea:2']);
+        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', [
+            'slug' => 'dw-ea', 'name' => 'Takeover', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'XAUUSD',
+            'price_cents' => 1, 'sale_price_cents' => 1,
+        ])->assertStatus(422);
+        $this->assertDatabaseHas('products', ['slug' => 'dw-ea', 'name' => 'DW EA', 'external_id' => 'ea-hub:ea:2']);
+    }
+
+    public function test_m2_claiming_an_unowned_live_product_sets_only_the_external_id_and_is_logged(): void
+    {
+        $p = $this->product(['status' => 'published', 'external_id' => null]);
+        Log::shouldReceive('warning')->once()->with('product sync: unowned live product claimed by slug', \Mockery::on(
+            fn ($c) => $c['product_id'] === $p->id && $c['external_id'] === 'ea-hub:ea:1' && $c['status'] === 'published'
+        ));
+        Log::shouldReceive('info')->zeroOrMoreTimes();
+        $before = $p->fresh()->toArray();
+
+        $this->sync(['name' => 'Changed'])->assertSuccessful();
+
+        $this->assertSame(['external_id' => 'ea-hub:ea:1'], array_diff_assoc($p->fresh()->toArray(), $before));
+    }
+
+    public function test_m3_publish_validates_the_current_form_not_the_saved_record(): void
+    {
+        $this->actingAs($this->user(true));
+        $p = $this->product(['status' => 'in_review']);
+
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
+            ->fillForm(['meta_description' => ''])->callAction('publish')
+            ->assertNotified('Cannot publish. Missing: Meta description.');
+        $this->assertSame('in_review', $p->fresh()->status);
+
+        $p->update(['meta_description' => null]);
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
+            ->fillForm(['meta_description' => 'Filled but not saved'])->callAction('publish');
+        $this->assertSame(['published', 'Filled but not saved'], [$p->fresh()->status, $p->fresh()->meta_description]);
+    }
+
+    public function test_m4_sync_slug_rule_matches_the_backend_form(): void
+    {
+        foreach (['Bad_Slug', 'UPPER', 'a--b', '-a', 'a b'] as $bad) {
+            $this->sync(['slug' => $bad])->assertStatus(422)->assertJsonValidationErrors('slug');
+        }
+        $this->sync(['slug' => 'good-slug-2'])->assertSuccessful();
+    }
+
+    public function test_m7_frozen_reimport_ignores_images_and_taxonomy_and_downloads_nothing(): void
+    {
+        Http::fake();
+        $p = $this->product(['external_id' => 'ea-hub:ea:1', 'status' => 'published', 'thumbnail_url' => '/images/eas/dw-ea/t.jpg']);
+        $before = $p->fresh()->toArray();
+
+        $this->sync([
+            'thumbnail_url' => 'https://hub.test/storage/new.jpg',
+            'extended' => ['images' => [['url' => 'https://hub.test/storage/a.jpg', 'alt_text' => 'a', 'section' => 'overview']], 'description_md' => '![x](https://hub.test/storage/b.jpg)'],
+            'categories' => ['new-cat'], 'ea_categories' => ['forex-ea-mt5'], 'currency_pairs' => ['xauusd'],
+        ])->assertSuccessful()->assertJsonPath('frozen', true);
+
+        Http::assertNothingSent();
+        $this->assertSame($before, $p->fresh()->toArray());
+        $this->assertSame(0, $p->eaCategories()->count() + $p->currencyPairs()->count() + $p->categories()->count());
+        $this->assertDatabaseMissing('categories', ['slug' => 'new-cat']);
+    }
+
+    public function test_b3_back_to_draft_and_unpublish_are_hidden_without_an_admin(): void
+    {
+        $p = $this->product(['status' => 'in_review']);
+        $this->actingAs($admin = $this->user(true));
+        $t = Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertActionVisible('back_to_draft');
+        $this->actingAs($this->user(false));
+        $t->assertActionHidden('back_to_draft');
+
+        $p->update(['status' => 'published']);
+        $this->actingAs($admin);
+        $t = Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertActionVisible('unpublish');
+        $this->actingAs($this->user(false));
+        $t->assertActionHidden('unpublish');
     }
 }

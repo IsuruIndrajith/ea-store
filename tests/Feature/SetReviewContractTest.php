@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\SetReview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /**
@@ -39,7 +40,6 @@ class SetReviewContractTest extends TestCase
         $response = $this->withToken(self::INTERNAL_KEY)
             ->postJson('/api/internal/set-reviews/sync', [
                 'product_slug' => 'test-ea-v10',
-                'is_published' => true,
                 'meta_title' => 'Test EA Settings Guide',
             ]);
 
@@ -47,8 +47,26 @@ class SetReviewContractTest extends TestCase
         $response->assertJsonPath('data.slug', 'test-ea-v10-settings-guide');
         $this->assertDatabaseHas('set_reviews', [
             'product_slug' => 'test-ea-v10',
-            'is_published' => true,
+            'is_published' => false,
         ]);
+    }
+
+    public function test_set_review_sync_ignores_is_published_and_keeps_the_live_value(): void
+    {
+        Log::shouldReceive('warning')->once()->with('set review sync: ignored publish fields', \Mockery::on(
+            fn ($c) => $c['keys'] === ['is_published']
+        ));
+        $post = fn (bool $flag) => $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', [
+            'product_slug' => 'live-ea', 'meta_title' => 'T', 'is_published' => $flag,
+        ])->assertSuccessful();
+
+        $post(true);
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => false]);
+
+        SetReview::where('product_slug', 'live-ea')->update(['is_published' => true]);
+        Log::shouldReceive('warning')->never();
+        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', ['product_slug' => 'live-ea', 'meta_title' => 'T2'])->assertSuccessful();
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => true, 'meta_title' => 'T2']);
     }
 
     public function test_set_review_sync_missing_product_slug_returns_422(): void

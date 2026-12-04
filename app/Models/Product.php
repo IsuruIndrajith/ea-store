@@ -47,8 +47,9 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $p) {
-            // is_active is derived from status. Legacy callers that only set is_active still work: it maps to status.
-            if (! $p->isDirty('status') && $p->isDirty('is_active')) {
+            // is_active is derived from status. On an existing row a direct is_active write is ignored (status is the
+            // single source, changed only by transitionTo). A new row without a status keeps the legacy mapping for factories.
+            if (! $p->exists && ! $p->isDirty('status') && $p->isDirty('is_active')) {
                 $p->status = $p->is_active ? self::PUBLISHED : self::DRAFT;
             }
             $p->status ??= self::DRAFT;
