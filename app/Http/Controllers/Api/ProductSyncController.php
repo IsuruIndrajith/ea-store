@@ -44,12 +44,13 @@ class ProductSyncController extends Controller
             'set_review_data' => ['nullable', 'array'],
             'checkout_product_id' => ['nullable', 'string', 'max:20'],
             'checkout_variation_id' => ['nullable', 'string', 'max:20'],
+            'sku_suggestion' => ['nullable', 'string', 'max:32'],
         ] + TaxonomySync::RULES);
 
         TaxonomySync::validate($data);
 
         // The import token can never change visibility: these keys are dropped and logged.
-        $ignored = array_values(array_intersect(['status', 'is_active', 'published_at'], array_keys($request->all())));
+        $ignored = array_values(array_intersect(['status', 'is_active', 'published_at', 'sku'], array_keys($request->all())));
         if ($ignored) {
             Log::warning('product sync: ignored publish fields', ['external_id' => $data['external_id'] ?? null, 'slug' => $data['slug'], 'keys' => $ignored]);
         }
@@ -197,6 +198,15 @@ class ProductSyncController extends Controller
             }
         }
         $updateData['extended'] = $extended ?: null;
+
+        // The hub only suggests: used when the EA has no SKU yet, and only if valid and free. The editor's value always wins.
+        if ($existing?->sku === null && ($sug = strtoupper(trim((string) ($data['sku_suggestion'] ?? '')))) !== '') {
+            if (preg_match(Product::skuPattern(), $sug) && ! Product::where('sku', $sug)->exists()) {
+                $updateData['sku'] = $sug;
+            } else {
+                Log::info('product sync: sku_suggestion ignored', ['slug' => $data['slug'], 'suggestion' => $sug]);
+            }
+        }
 
         if ($existing) {
             // Slug is editor-owned after the first import.
