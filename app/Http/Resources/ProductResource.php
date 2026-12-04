@@ -16,9 +16,11 @@ class ProductResource extends JsonResource
             return null;
         }
         $apiBase = rtrim(config('app.url'), '/');
-        // Strip any wrong absolute origin so the correct API base is always used
-        if (str_starts_with($url, 'http')) {
-            $url = preg_replace('#^https?://[^/]+#', '', $url) ?? $url;
+        // Re-base only our own local paths served under /images/; foreign absolute URLs stay as they are.
+        if (preg_match('#^https?://[^/]+(/images/.*)$#s', $url, $m)) {
+            $url = $m[1];
+        } elseif (str_starts_with($url, 'http')) {
+            return $url;
         }
 
         return $apiBase.'/'.ltrim($url, '/');

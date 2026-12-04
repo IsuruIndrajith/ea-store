@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+
+/** Copies images served by ea-hub onto the ea_images disk so the store never depends on the hub host. */
+class HubImageLocalizer
+{
+    public const MAX_BYTES = 5 * 1024 * 1024;
+
+    private const EXT = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
+    public static function isHubUrl(?string $url): bool
+    {
+        $hub = parse_url((string) config('services.hub.url'), PHP_URL_HOST);
+        $parts = parse_url((string) $url);
+
+        return $hub && in_array($parts['scheme'] ?? '', ['http', 'https'], true)
+            && strcasecmp($parts['host'] ?? '', $hub) === 0;
+    }
+
+    /** Local path on the ea_images disk for a source URL (stable: hash of the source path), without extension. */
+    private function basePath(string $url, string $slug, string $dir): string
+    {
+        return $slug.'/'.$dir.'/hub-'.substr(sha1((string) parse_url($url, PHP_URL_PATH)), 0, 16);
+    }
+
+    /** @return array{body: string, ext: string}|null null when the host is foreign, or the download is bad. */
+    public function fetch(string $url): ?array
+    {
+        if (! self::isHubUrl($url)) {
+            return null;
+        }
+        try {
+            $res = Http::timeout(15)->withoutRedirecting()->get($url);
+            $body = $res->body();
+            $mime = $res->successful() && $body !== '' && strlen($body) <= self::MAX_BYTES
+                ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) : null;
+            if (isset(self::EXT[$mime])) {
+                return ['body' => $body, 'ext' => self::EXT[$mime]];
+            }
+            Log::warning('Hub image rejected', ['url' => $url, 'status' => $res->status(), 'mime' => $mime]);
+        } catch (Throwable $e) {
+            Log::warning('Hub image download failed', ['url' => $url, 'error' => $e->getMessage()]);
+        }
+
+        return null;
+    }
+
+    /** Returns the local /images/eas/... URL, or the original URL when it cannot be localized. */
+    public function localize(string $url, string $slug, string $dir = 'gallery'): string
+    {
+        if (! self::isHubUrl($url)) {
+            return $url;
+        }
+        $disk = Storage::disk('ea_images');
+        $base = $this->basePath($url, $slug, $dir);
+        foreach (self::EXT as $ext) {
+            if ($disk->exists("$base.$ext")) {
+                return "/images/eas/$base.$ext";
+            }
+        }
+        $img = $this->fetch($url);
+        if (! $img) {
+            return $url;
+        }
+        $disk->put("$base.{$img['ext']}", $img['body'], 'public');
+
+        return "/images/eas/$base.{$img['ext']}";
+    }
+
+    public function markdown(?string $md, string $slug): ?string
+    {
+        if (! $md) {
+            return $md;
+        }
+
+        return preg_replace_callback('/(!\[[^\]]*\]\()(https?:\/\/[^)\s]+)/', function ($m) use ($slug) {
+            $u = $this->localize($m[2], $slug, 'content');
+
+            // Markdown is rendered on the frontend host, so a local path must be made absolute.
+            return $m[1].(str_starts_with($u, '/') ? rtrim(config('app.url'), '/').$u : $u);
+        }, $md);
+    }
+
+    /** Localize every `url` in an images list and every markdown image inside a string/array tree. */
+    public function images(array $images, string $slug): array
+    {
+        return array_map(function ($img) use ($slug) {
+            if (is_array($img) && is_string($img['url'] ?? null)) {
+                $img['url'] = $this->localize($img['url'], $slug);
+            }
+
+            return $img;
+        }, $images);
+    }
+
+    public function markdownTree(mixed $v, string $slug): mixed
+    {
+        if (is_string($v)) {
+            return $this->markdown($v, $slug);
+        }
+
+        return is_array($v) ? array_map(fn ($x) => $this->markdownTree($x, $slug), $v) : $v;
+    }
+}

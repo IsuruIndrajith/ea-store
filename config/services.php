@@ -40,6 +40,9 @@ return [
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
+    // Only images served from this ea-hub origin are downloaded into the store.
+    'hub' => ['url' => env('EA_HUB_URL', '')],
+
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:8080'),
 
     'ea_store' => [

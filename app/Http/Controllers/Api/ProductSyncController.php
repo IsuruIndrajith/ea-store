@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\HubImageLocalizer;
 use App\Services\TaxonomySync;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,20 @@ class ProductSyncController extends Controller
                 $updateData[$key] = $data[$key];
             }
         }
+
+        // Copy hub-hosted images into our own disk (idempotent); failures keep the original URL.
+        $img = app(HubImageLocalizer::class);
+        $slug = $data['slug'];
+        if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
+            $updateData['thumbnail_url'] = $img->localize($data['thumbnail_url'], $slug, 'thumb');
+        }
+        if (is_array($data['extended'] ?? null)) {
+            if (is_array($data['extended']['images'] ?? null)) {
+                $data['extended']['images'] = $img->images($data['extended']['images'], $slug);
+            }
+            $data['extended'] = $img->markdownTree($data['extended'], $slug);
+        }
+        $updateData['set_review_data'] = $img->markdownTree($updateData['set_review_data'], $slug);
 
         // extended: payload replaces it, except locked sub-keys keep their stored value.
         $extended = $data['extended'] ?? null;
