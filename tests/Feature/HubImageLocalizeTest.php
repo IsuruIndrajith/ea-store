@@ -168,4 +168,29 @@ class ProductResourceProbe
     {
         return ProductResource::absUrl($u);
     }
+
+    public function test_sync_reports_images_that_could_not_be_copied(): void
+    {
+        Http::fake([
+            'ea-hub.test/storage/1/*' => Http::response($this->png, 200),
+            'ea-hub.test/*' => Http::response('nope', 404),
+        ]);
+
+        $res = $this->sync($this->ext())->assertOk();
+
+        $res->assertJsonPath('images.failed', 2)->assertJsonPath('images.localized', 1);
+        $this->assertEqualsCanonicalizing(
+            [self::HUB.'/storage/2/b.png', self::HUB.'/storage/9/c.png'],
+            $res->json('images.failed_urls'),
+        );
+        // the draft keeps the hub URL for the failed image
+        $this->assertSame(self::HUB.'/storage/2/b.png', Product::first()->extended['images'][1]['url']);
+    }
+
+    public function test_sync_reports_zero_failures_when_all_images_are_copied(): void
+    {
+        Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
+
+        $this->sync($this->ext())->assertJsonPath('images.failed', 0)->assertJsonPath('images.failed_urls', []);
+    }
 }

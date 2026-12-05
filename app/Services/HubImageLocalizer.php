@@ -12,6 +12,12 @@ class HubImageLocalizer
 {
     public const MAX_BYTES = 5 * 1024 * 1024;
 
+    /** Report for the current instance: images copied (or already present) and hub URLs that could not be copied. */
+    public int $localized = 0;
+
+    /** @var array<int, string> */
+    public array $failedUrls = [];
+
     private const EXT = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 
     public static function isHubUrl(?string $url): bool
@@ -68,13 +74,18 @@ class HubImageLocalizer
         $base = $this->basePath($url, $slug, $dir);
         foreach (self::EXT as $ext) {
             if ($disk->exists("$base.$ext")) {
+                $this->localized++;
+
                 return "/images/eas/$base.$ext";
             }
         }
         $img = $this->fetch($url);
         if (! $img) {
+            $this->failedUrls[$url] = $url;
+
             return $url;
         }
+        $this->localized++;
         $disk->put("$base.{$img['ext']}", $img['body'], 'public');
 
         return "/images/eas/$base.{$img['ext']}";
