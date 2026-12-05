@@ -185,7 +185,7 @@ class EditProduct extends EditRecord
         ];
         unset($data['ea_cat_groups'], $data['currency_pair_ids']);
 
-        $lock('slug', ! $this->record->published_at && ($data['slug'] ?? $this->record->slug) !== $this->record->slug);
+        $lock('slug', ($data['slug'] ?? $this->record->slug) !== $this->record->slug);
         $lock('short_description', $norm($data['short_description'] ?? '') !== $norm($this->record->short_description ?? $stored['short_description'] ?? ''));
         $lock('meta_title', $norm($data['meta_title'] ?? '') !== $norm($this->record->meta_title));
         $lock('meta_description', $norm($data['meta_description'] ?? '') !== $norm($this->record->meta_description));

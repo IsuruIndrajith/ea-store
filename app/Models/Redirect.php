@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\SlugVersion;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class Redirect extends Model
@@ -23,6 +25,47 @@ class Redirect extends Model
             $r->status_code ??= 301;
             $r->validateRules();
         });
+    }
+
+    /**
+     * A published product moved from /product/$old to /product/$new: 301 old -> new, no chains, no loops.
+     * Rows pointing at $old are re-pointed at $new; a row from $new (moving back) is removed.
+     */
+    public static function productMoved(string $old, string $new): void
+    {
+        [$from, $to] = ['/product/'.$old, '/product/'.$new];
+        DB::transaction(function () use ($from, $to) {
+            self::where('from_path', $to)->delete();
+            self::where('to_path', $from)->get()->each->update(['to_path' => $to]);
+            self::updateOrCreate(['from_path' => $from], ['to_path' => $to, 'status_code' => 301, 'is_active' => true]);
+        });
+    }
+
+    /** The product an active /product/{slug} redirect points to (a renamed product's old slug), or null. */
+    public static function productBehind(string $slug): ?Product
+    {
+        $row = self::where('from_path', '/product/'.$slug)->where('is_active', true)->first();
+        $target = $row ? self::targetPath($row->to_path) : null;
+
+        return $target && preg_match('#^/product/([^/]+)$#', $target, $m) ? Product::where('slug', $m[1])->first() : null;
+    }
+
+    /**
+     * Hub re-sync with an old slug: the product it was renamed to. Claimable only when the redirect is the version-strip rename
+     * (strip(old slug) is the current slug) and the product is unowned or already this external_id.
+     * Returns the product, false when it is owned by another external_id (never attach or take the URL), null for no match.
+     */
+    public static function claimableBehind(string $slug, ?string $ext): Product|false|null
+    {
+        $p = self::productBehind($slug);
+        if (! $p) {
+            return null;
+        }
+        if ($p->external_id !== null && $p->external_id !== $ext) {
+            return false;
+        }
+
+        return SlugVersion::strip($slug) === $p->slug ? $p : null;
     }
 
     /** Leading slash, no host, query, fragment or trailing slash. */

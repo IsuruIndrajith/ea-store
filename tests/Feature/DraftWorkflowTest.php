@@ -138,7 +138,7 @@ class DraftWorkflowTest extends TestCase
     public function test_ac9_slug_owned_by_another_external_id_returns_422(): void
     {
         $this->product(['external_id' => 'ea-hub:ea:99']);
-        $this->sync()->assertStatus(422)->assertExactJson(['message' => 'Slug already used by another product.']);
+        $this->sync()->assertStatus(422)->assertJsonPath('suggested_slug', 'dw-ea-2')->assertJsonPath('errors.slug.0', 'Slug already used by another product.');
         $this->assertSame(1, Product::count());
         $this->assertDatabaseHas('products', ['external_id' => 'ea-hub:ea:99', 'name' => 'DW EA']);
     }
@@ -322,14 +322,15 @@ class DraftWorkflowTest extends TestCase
         $t()->fillForm(['slug' => ''])->call('save')->assertHasFormErrors(['slug' => 'required']);
     }
 
-    public function test_ac16_slug_is_disabled_after_first_publish_even_when_unpublished_again(): void
+    public function test_ac16_slug_stays_editable_after_publish_with_a_redirect_warning(): void
     {
         $this->actingAs($this->user(true));
         $p = $this->product(['status' => 'published']);
-        $p->update(['status' => 'draft']);
         Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
-            ->assertFormFieldIsDisabled('slug')
-            ->assertSee('The URL is fixed after first publish. Ask an admin to add a redirect if it must change.');
+            ->assertFormFieldIsEnabled('slug')
+            ->fillForm(['slug' => 'dw-ea-new'])
+            ->assertSee('creates a 301 redirect')
+            ->assertSee('/product/dw-ea-new');
     }
 
     // ─── AC17-18 counters, list ──────────────────────────────────────────────
