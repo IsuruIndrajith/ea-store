@@ -17,22 +17,28 @@ class AssignProductSkus extends Command
         $apply = $this->option('apply') && ! $this->option('dry-run');
         $this->info($apply ? 'APPLY mode' : 'DRY RUN (nothing is changed; use --apply to write)');
 
-        DB::transaction(function () use ($apply) {
-            $n = Product::nextSkuNumber();
-            $rows = [];
-            $products = Product::where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->orderBy('created_at')->orderBy('id')->lockForUpdate()->get();
-            foreach ($products as $p) {
-                $sku = Product::formatSku($n++);
-                $rows[] = [$p->id, $p->name, $p->status, (string) $p->created_at, $sku];
-                if ($apply) {
-                    $p->update(['sku' => $sku]);
+        try {
+            DB::transaction(function () use ($apply) {
+                $n = Product::nextSkuNumber();
+                $rows = [];
+                $products = Product::where(fn ($q) => $q->whereNull('sku')->orWhere('sku', ''))->orderBy('created_at')->orderBy('id')->lockForUpdate()->get();
+                foreach ($products as $p) {
+                    $sku = Product::formatSku($n++);
+                    $rows[] = [$p->id, $p->name, $p->status, (string) $p->created_at, $sku];
+                    if ($apply) {
+                        $p->update(['sku' => $sku]);
+                    }
                 }
-            }
-            $this->table(['id', 'name', 'status', 'created_at', 'sku'], $rows);
-            $this->info($apply
-                ? count($rows).' SKUs written.'
-                : 'Dry run: '.count($rows).' SKUs proposed, nothing written. Re-run with --apply.');
-        });
+                $this->table(['id', 'name', 'status', 'created_at', 'sku'], $rows);
+                $this->info($apply
+                    ? count($rows).' SKUs written.'
+                    : 'Dry run: '.count($rows).' SKUs proposed, nothing written. Re-run with --apply.');
+            });
+        } catch (\DomainException $e) {
+            $this->error($e->getMessage().' Nothing was written.');
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }

@@ -269,4 +269,48 @@ class ProductSkuTest extends TestCase
         $list = $this->getJson('/api/products')->assertOk()->json('data');
         $this->assertSame(['T10EA-0008', null], collect($list)->sortByDesc('sku')->pluck('sku')->values()->all());
     }
+
+    public function test_fc1_digits_are_capped_and_suggest_does_not_500(): void
+    {
+        $this->admin();
+        $long = 'T10EA-'.str_repeat('1', 20);
+        $p = $this->product();
+        $this->edit($p)->fillForm(['sku' => $long])->call('save')->assertHasFormErrors(['sku']);
+        $this->edit($p)->fillForm(['sku' => 'T10EA-1000000'])->call('save')->assertHasFormErrors(['sku']);
+        $this->edit($p)->fillForm(['sku' => 'T10EA-999999'])->call('save')->assertHasNoFormErrors();
+
+        $this->sync(['slug' => 'cap', 'sku_suggestion' => $long])->assertSuccessful();
+        $this->assertNull(Product::where('slug', 'cap')->value('sku'));
+        $this->assertNull(Product::where('slug', 'cap')->value('sku'));
+
+        // max reached: suggest shows an error notification, not a 500; the backfill fails cleanly
+        $q = $this->product();
+        $this->edit($q)->callFormComponentAction('sku', 'suggestSku')->assertNotified('No more EA IDs are available: the maximum of 6 digits is reached.');
+        $this->artisan('products:assign-skus')->expectsOutputToContain('No more EA IDs are available')->assertExitCode(1);
+    }
+
+    public function test_fc1_change_sku_validates_empty_and_noop(): void
+    {
+        $admin = $this->admin();
+        $p = $this->product(['sku' => 'T10EA-0002', 'status' => 'published']);
+        $this->product(['sku' => 'T10EA-0001']);
+        Log::spy();
+        foreach (['', '  ', 'bad', 'T10EA-0001', 'T10EA-'.str_repeat('1', 20)] as $bad) {
+            try {
+                $p->changeSku($bad, $admin);
+                $this->fail("accepted '$bad'");
+            } catch (\InvalidArgumentException) {
+            }
+        }
+        $p->changeSku('t10ea-0002', $admin); // same value: no-op
+        Log::shouldNotHaveReceived('warning');
+        $this->assertSame('T10EA-0002', $p->fresh()->sku);
+    }
+
+    public function test_fc1_table_shows_dash_for_empty_sku(): void
+    {
+        $this->admin();
+        $this->product();
+        Livewire::test(ListProducts::class)->assertSee('—');
+    }
 }

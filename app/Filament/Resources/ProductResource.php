@@ -19,6 +19,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\ImageColumn;
@@ -115,7 +116,13 @@ class ProductResource extends Resource
                             ->helperText('Public EA ID shown on the product page and in search data. Format '.Product::formatSku(1).'. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Locked once the EA has been published.')
                             ->suffixAction(FormAction::make('suggestSku')->label('Suggest next ID')->icon('heroicon-o-sparkles')
                                 ->visible(fn (?Product $record) => ! $record?->skuLocked())
-                                ->action(fn (Set $set) => $set('sku', Product::nextSku()))),
+                                ->action(function (Set $set) {
+                                    try {
+                                        $set('sku', Product::nextSku());
+                                    } catch (\DomainException $e) {
+                                        Notification::make()->danger()->title($e->getMessage())->send();
+                                    }
+                                })),
                         TextInput::make('meta_title')->label('SEO title')->maxLength(255)->live(debounce: 300)
                             ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
                             ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
@@ -233,7 +240,7 @@ class ProductResource extends Resource
                     ->width(60)->height(45)
                     ->defaultImageUrl('/images/placeholder.png'),
                 TextColumn::make('name')->searchable()->sortable()->weight('bold'),
-                TextColumn::make('sku')->label('EA ID')->searchable()->sortable()->placeholder('—'),
+                TextColumn::make('sku')->label('EA ID')->searchable()->sortable()->placeholder('â€”'),
                 TextColumn::make('slug')->searchable()->color('gray')->size('sm'),
                 TextColumn::make('platform')->badge(),
                 TextColumn::make('version')->color('gray')->size('sm'),

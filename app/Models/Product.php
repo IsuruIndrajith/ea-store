@@ -6,6 +6,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class Product extends Model
 {
@@ -47,12 +48,17 @@ class Product extends Model
     public static function skuPattern(): string
     {
         $pad = (int) config('sku.pad');
+        $max = max($pad + 1, (int) config('sku.max_digits'));
 
-        return '/^'.preg_quote(config('sku.prefix'), '/').'(\d{'.$pad.'}|[1-9]\d{'.$pad.',})$/';
+        return '/^'.preg_quote(config('sku.prefix'), '/').'(\d{'.$pad.'}|[1-9]\d{'.$pad.','.($max - 1).'})$/';
     }
 
     public static function formatSku(int $n): string
     {
+        if (strlen((string) $n) > max((int) config('sku.pad'), (int) config('sku.max_digits'))) {
+            throw new \DomainException('No more EA IDs are available: the maximum of '.config('sku.max_digits').' digits is reached.');
+        }
+
         return config('sku.prefix').str_pad((string) $n, (int) config('sku.pad'), '0', STR_PAD_LEFT);
     }
 
@@ -105,7 +111,15 @@ class Product extends Model
     /** The explicit "Change EA ID" override path. */
     public function changeSku(string $new, ?User $by): void
     {
+        $new = strtoupper(trim($new));
+        $v = Validator::make(['sku' => $new], ['sku' => ['required', self::skuRule($this->id)]]);
+        if ($v->fails()) {
+            throw new \InvalidArgumentException($v->errors()->first('sku'));
+        }
         $old = $this->sku;
+        if ($new === $old) {
+            return;
+        }
         $this->allowSkuChange = true;
         try {
             $this->update(['sku' => $new]);
