@@ -11,11 +11,9 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Tabs;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -32,6 +30,12 @@ class SetReviewResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Setting Reviews';
 
+    /** Only admins use this backend: every edit and status change requires the admin role. */
+    public static function canEdit($record): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
@@ -46,16 +50,25 @@ class SetReviewResource extends Resource
                             ->columnSpanFull(),
                         TextInput::make('slug')
                             ->label('URL Slug')
-                            ->helperText('e.g. hedgehog-mt5-settings-guide → /setting-reviews/hedgehog-mt5-settings-guide')
+                            ->helperText(fn (?SetReview $record) => $record?->published_at !== null
+                                ? 'Locked: this page has been live, so its URL cannot change.'
+                                : 'e.g. hedgehog-mt5-settings-guide → /setting-reviews/hedgehog-mt5-settings-guide')
+                            ->disabled(fn (?SetReview $record) => $record?->published_at !== null)
                             ->prefix('/setting-reviews/')
                             ->columnSpanFull(),
                         TextInput::make('meta_title')
-                            ->label('Meta Title')
-                            ->helperText('Browser tab & Google title. Aim for 50–60 characters.')
+                            ->label('SEO title')
+                            ->helperText('Browser tab & Google title. Aim for 50–60 characters. Required to publish.')
+                            ->live(debounce: 300)
+                            ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
+                            ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
                             ->columnSpanFull(),
                         Textarea::make('meta_description')
-                            ->label('Meta Description')
-                            ->helperText('Google snippet. Aim for 150–160 characters.')
+                            ->label('Meta description')
+                            ->helperText('Google snippet. Aim for 150–160 characters. Required to publish.')
+                            ->live(debounce: 300)
+                            ->hint(fn (?string $state) => mb_strlen((string) $state).' / 160')
+                            ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 160 ? 'warning' : 'gray')
                             ->rows(3)
                             ->columnSpanFull(),
                         Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
@@ -66,10 +79,6 @@ class SetReviewResource extends Resource
                             ->columnSpanFull(),
                         TextInput::make('focus_keyword')
                             ->label('Focus Keyword')
-                            ->columnSpanFull(),
-                        Toggle::make('is_published')
-                            ->label('Published (live on /setting-reviews/)')
-                            ->helperText('Turn on to make this page publicly accessible.')
                             ->columnSpanFull(),
                     ]),
 
@@ -201,6 +210,7 @@ class SetReviewResource extends Resource
                             ->columnSpanFull(),
                         Textarea::make('risk_disclaimer')
                             ->label('Risk Disclaimer')
+                            ->helperText('Required to publish.')
                             ->rows(4)
                             ->columnSpanFull(),
                     ]),
@@ -219,10 +229,21 @@ class SetReviewResource extends Resource
                 TextColumn::make('h1')->label('Title')->searchable()->limit(50)->weight('bold'),
                 TextColumn::make('product_slug')->label('EA')->searchable()->color('gray')->size('sm'),
                 TextColumn::make('slug')->label('URL slug')->color('primary')->size('sm')
-                    ->formatStateUsing(fn ($state) => '/blog/'.$state),
-                IconColumn::make('is_published')->label('Live')->boolean(),
+                    ->formatStateUsing(fn ($state) => '/setting-reviews/'.$state),
+                TextColumn::make('status')->badge()->sortable()
+                    ->color(fn (string $state) => match ($state) {
+                        SetReview::IN_REVIEW => 'warning',
+                        SetReview::PUBLISHED => 'success',
+                        default => 'gray',
+                    })
+                    ->formatStateUsing(fn (string $state) => str($state)->replace('_', ' ')->headline()->toString()),
             ])
             ->defaultSort('updated_at', 'desc')
+            ->filters([
+                Tables\Filters\SelectFilter::make('status')->options([
+                    SetReview::DRAFT => 'Draft', SetReview::IN_REVIEW => 'In review', SetReview::PUBLISHED => 'Published',
+                ]),
+            ])
             ->actions([
                 Tables\Actions\EditAction::make()->label('Edit'),
             ]);

@@ -7,6 +7,7 @@ use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Redirect;
+use App\Models\SetReview;
 use App\Services\HubImageLocalizer;
 use App\Services\TaxonomySync;
 use Illuminate\Http\JsonResponse;
@@ -120,10 +121,22 @@ class ProductSyncController extends Controller
         if ($p->external_id === null && ($data['external_id'] ?? null) !== null) {
             $p->update(['external_id' => $data['external_id']]);
         }
+        $this->attachOrphanSetReview($p, $data['slug']);
         Log::info('product sync: re-import skipped, product is not a draft', ['product_id' => $p->id, 'status' => $p->status]);
 
         return (new ProductResource($p->load('categories', 'eaCategories', 'currencyPairs')))
             ->additional(['skipped_locked' => [], 'created_inactive' => [], 'ignored_fields' => $ignored, 'frozen' => true]);
+    }
+
+    /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */
+    private function attachOrphanSetReview(Product $p, string $hubSlug): void
+    {
+        if (SetReview::where('product_id', $p->id)->exists()) {
+            return;
+        }
+        SetReview::whereNull('product_id')
+            ->where(fn ($q) => $q->where('product_slug', $hubSlug)->when($p->external_id, fn ($q, $e) => $q->orWhere('external_id', $e)))
+            ->orderBy('id')->limit(1)->update(['product_id' => $p->id, 'product_slug' => $p->slug]);
     }
 
     /** Downloads run before the DB transaction so slow hub requests never hold a lock. */
@@ -248,6 +261,7 @@ class ProductSyncController extends Controller
         }
 
         $result = TaxonomySync::apply($product, $data, $locked);
+        $this->attachOrphanSetReview($product, $data['slug']);
 
         return (new ProductResource($product->load('categories', 'eaCategories', 'currencyPairs')))->additional([
             'skipped_locked' => array_values(array_unique(array_merge($skipped, $result['skipped_locked']))),

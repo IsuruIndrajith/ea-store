@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Product;
 use App\Models\SetReview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -33,60 +34,68 @@ class SetReviewContractTest extends TestCase
         parent::tearDown();
     }
 
+    private function product(string $slug, string $ext = 'ea-hub:ea:1'): Product
+    {
+        return Product::create([
+            'slug' => $slug, 'external_id' => $ext, 'name' => $slug, 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
+            'price_cents' => 1, 'sale_price_cents' => 1,
+        ]);
+    }
+
+    private function sync(array $o)
+    {
+        return $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', $o);
+    }
+
     // ─── Stage 6.8: POST /api/internal/set-reviews/sync upserts ─────────────
 
     public function test_set_review_sync_with_valid_token_upserts_record(): void
     {
-        $response = $this->withToken(self::INTERNAL_KEY)
-            ->postJson('/api/internal/set-reviews/sync', [
-                'product_slug' => 'test-ea-v10',
-                'meta_title' => 'Test EA Settings Guide',
-            ]);
+        $p = $this->product('test-ea-v10');
 
-        $response->assertSuccessful();
-        $response->assertJsonPath('data.slug', 'test-ea-v10-settings-guide');
-        $this->assertDatabaseHas('set_reviews', [
-            'product_slug' => 'test-ea-v10',
-            'is_published' => false,
-        ]);
+        $this->sync(['product_slug' => 'test-ea-v10', 'external_id' => 'ea-hub:ea:1', 'meta_title' => 'Test EA Settings Guide'])
+            ->assertSuccessful()
+            ->assertJsonPath('data.slug', 'test-ea-v10-settings-guide');
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'test-ea-v10', 'product_id' => $p->id, 'status' => 'draft', 'is_published' => false]);
     }
 
     public function test_set_review_sync_ignores_is_published_and_keeps_the_live_value(): void
     {
+        $this->product('live-ea');
         Log::shouldReceive('warning')->once()->with('set review sync: ignored publish fields', \Mockery::on(
-            fn ($c) => $c['keys'] === ['is_published']
+            fn ($c) => $c['keys'] === ['is_published'] && $c['external_id'] === 'ea-hub:ea:1'
         ));
-        $post = fn (bool $flag) => $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', [
-            'product_slug' => 'live-ea', 'meta_title' => 'T', 'is_published' => $flag,
-        ])->assertSuccessful();
 
-        $post(true);
-        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => false]);
-
-        SetReview::where('product_slug', 'live-ea')->update(['is_published' => true]);
+        $this->sync(['product_slug' => 'live-ea', 'external_id' => 'ea-hub:ea:1', 'meta_title' => 'T', 'is_published' => true])
+            ->assertSuccessful()->assertJsonPath('ignored_fields', ['is_published']);
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'live-ea', 'is_published' => false, 'status' => 'draft']);
     }
 
     public function test_set_review_sync_into_a_published_one_changes_nothing_and_the_live_url_stays_up(): void
     {
-        SetReview::create(['product_slug' => 'live-ea', 'slug' => 'live-settings', 'is_published' => true, 'h1' => 'Old', 'content' => ['a' => 1]]);
+        $p = $this->product('live-ea');
+        SetReview::create(['product_id' => $p->id, 'product_slug' => 'live-ea', 'slug' => 'live-settings', 'status' => 'published', 'h1' => 'Old', 'content' => ['a' => 1]]);
         $before = SetReview::first()->toArray();
-        Log::shouldReceive('info')->once()->with('set review sync: re-import skipped, set review is published', \Mockery::type('array'));
+        Log::shouldReceive('info')->once()->with('set review sync: re-import skipped, set review is not a draft', \Mockery::type('array'));
 
-        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', [
-            'product_slug' => 'live-ea', 'slug' => 'new-slug', 'h1' => 'New', 'meta_title' => 'T2', 'content' => ['a' => 2],
-        ])->assertSuccessful()->assertJsonPath('frozen', true);
+        $this->sync(['product_slug' => 'live-ea', 'external_id' => 'ea-hub:ea:1', 'slug' => 'new-slug', 'h1' => 'New', 'meta_title' => 'T2', 'content' => ['a' => 2]])
+            ->assertSuccessful()->assertJsonPath('frozen', true);
 
-        $this->assertSame($before, SetReview::first()->toArray());
+        $after = SetReview::first()->toArray();
+        $this->assertSame('ea-hub:ea:1', $after['external_id']); // the only change: the identity link is claimed
+        $this->assertSame($before, array_merge($after, ['external_id' => null, 'updated_at' => $before['updated_at']]));
         $this->getJson('/api/set-reviews/live-settings')->assertOk();
         $this->getJson('/api/set-reviews/new-slug')->assertNotFound();
     }
 
-    public function test_set_review_sync_into_an_unpublished_one_still_updates(): void
+    public function test_set_review_sync_into_a_draft_still_updates(): void
     {
-        SetReview::create(['product_slug' => 'd-ea', 'slug' => 'd-old', 'is_published' => false]);
-        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', ['product_slug' => 'd-ea', 'slug' => 'd-new', 'meta_title' => 'T2'])
+        $p = $this->product('d-ea');
+        SetReview::create(['product_id' => $p->id, 'product_slug' => 'd-ea', 'slug' => 'd-old', 'status' => 'draft']);
+        $this->sync(['product_slug' => 'd-ea', 'external_id' => 'ea-hub:ea:1', 'slug' => 'd-new', 'meta_title' => 'T2'])
             ->assertSuccessful()->assertJsonMissingPath('frozen');
-        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'd-ea', 'slug' => 'd-new', 'meta_title' => 'T2', 'is_published' => false]);
+        // slug is store-owned after create
+        $this->assertDatabaseHas('set_reviews', ['product_slug' => 'd-ea', 'slug' => 'd-old', 'meta_title' => 'T2', 'status' => 'draft']);
     }
 
     public function test_set_review_sync_missing_product_slug_returns_422(): void
@@ -96,7 +105,7 @@ class SetReviewContractTest extends TestCase
                 'is_published' => true,
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['product_slug']);
+            ->assertJsonValidationErrors(['product_slug', 'external_id']);
     }
 
     public function test_set_review_sync_without_token_returns_401(): void
@@ -109,11 +118,12 @@ class SetReviewContractTest extends TestCase
 
     public function test_set_review_sync_idempotent_on_reimport(): void
     {
-        $payload = ['product_slug' => 'gold-ea-v10', 'meta_title' => 'First', 'is_published' => false];
+        $this->product('gold-ea-v10');
+        $payload = ['product_slug' => 'gold-ea-v10', 'external_id' => 'ea-hub:ea:1', 'meta_title' => 'First'];
 
-        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', $payload)->assertSuccessful();
+        $this->sync($payload)->assertSuccessful();
         $payload['meta_title'] = 'Second';
-        $this->withToken(self::INTERNAL_KEY)->postJson('/api/internal/set-reviews/sync', $payload)->assertSuccessful();
+        $this->sync($payload)->assertSuccessful();
 
         $this->assertSame(1, SetReview::where('product_slug', 'gold-ea-v10')->count());
         $this->assertSame('Second', SetReview::where('product_slug', 'gold-ea-v10')->value('meta_title'));

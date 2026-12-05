@@ -197,11 +197,10 @@ class SlugVersionTest extends TestCase
 
         $this->withToken('k')->postJson('/api/internal/set-reviews/sync', [
             'external_id' => 'ea-hub:ea:98', 'product_slug' => 'owned-v1', 'slug' => 'other-guide', 'h1' => 'INJECTED',
-        ])->assertSuccessful();
+        ])->assertStatus(422); // no product has this external_id: nothing is written
 
         $this->assertSame('MINE', $sr->fresh()->h1);
-        $this->assertSame(2, SetReview::count());
-        $this->assertNull(SetReview::where('h1', 'INJECTED')->first()->product_id);
+        $this->assertSame(1, SetReview::count());
     }
 
     public function test_r2_manual_redirect_does_not_hand_an_unrelated_product_to_a_hub_ea(): void
