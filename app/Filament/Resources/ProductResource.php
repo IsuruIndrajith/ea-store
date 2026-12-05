@@ -6,6 +6,7 @@ use App\Filament\Resources\ProductResource\Pages;
 use App\Models\CurrencyPair;
 use App\Models\EaCategory;
 use App\Models\Product;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
@@ -17,6 +18,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Forms\Set;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\ImageColumn;
@@ -104,6 +107,22 @@ class ProductResource extends Resource
                             ->hintColor('warning')
                             ->helperText(fn (Get $get) => 'Public URL: '.rtrim((string) config('services.frontend_url'), '/').'/product/'.$get('slug')
                                 .'. Lowercase letters, numbers and hyphens. Editing locks it against ea-hub overwrites.'),
+                        TextInput::make('sku')->label('EA ID (SKU)')->maxLength(32)
+                            ->rule(fn (?Product $record) => Product::skuRule($record?->id))
+                            ->disabled(fn (?Product $record) => (bool) $record?->skuLocked())
+                            ->dehydrated(fn (?Product $record) => ! $record?->skuLocked())
+                            ->hint(fn (?Product $record) => $record?->skuLocked() ? 'Locked: this EA has been published.' : null)
+                            ->placeholder(Product::formatSku(1))
+                            ->helperText('Public EA ID shown on the product page and in search data. Format '.Product::formatSku(1).'. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Locked once the EA has been published.')
+                            ->suffixAction(FormAction::make('suggestSku')->label('Suggest next ID')->icon('heroicon-o-sparkles')
+                                ->visible(fn (?Product $record) => ! $record?->skuLocked())
+                                ->action(function (Set $set) {
+                                    try {
+                                        $set('sku', Product::nextSku());
+                                    } catch (\DomainException $e) {
+                                        Notification::make()->danger()->title($e->getMessage())->send();
+                                    }
+                                })),
                         TextInput::make('meta_title')->label('SEO title')->maxLength(255)->live(debounce: 300)
                             ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
                             ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
@@ -221,6 +240,7 @@ class ProductResource extends Resource
                     ->width(60)->height(45)
                     ->defaultImageUrl('/images/placeholder.png'),
                 TextColumn::make('name')->searchable()->sortable()->weight('bold'),
+                TextColumn::make('sku')->label('EA ID')->searchable()->sortable()->placeholder('—'),
                 TextColumn::make('slug')->searchable()->color('gray')->size('sm'),
                 TextColumn::make('platform')->badge(),
                 TextColumn::make('version')->color('gray')->size('sm'),

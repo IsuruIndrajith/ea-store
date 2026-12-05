@@ -3,7 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class Product extends Model
 {
@@ -22,11 +25,108 @@ class Product extends Model
 
     protected $guarded = [];
 
+    /** One-shot flag: only changeSku() may change a locked SKU. */
+    private bool $allowSkuChange = false;
+
     /** Labels of required fields that are empty (null or whitespace), in publish-gate order. */
     public function missingForPublish(): array
     {
-        return collect(['meta_title' => 'SEO title', 'meta_description' => 'Meta description', 'slug' => 'Slug'])
-            ->filter(fn ($label, $f) => trim((string) $this->{$f}) === '')->values()->all();
+        $required = ['meta_title' => 'SEO title', 'meta_description' => 'Meta description', 'slug' => 'Slug'];
+        if (config('sku.required_for_publish')) {
+            $required['sku'] = 'EA ID (SKU)';
+        }
+
+        return collect($required)->filter(fn ($label, $f) => trim((string) $this->{$f}) === '')->values()->all();
+    }
+
+    /** Trim + uppercase; empty becomes null. */
+    protected function sku(): Attribute
+    {
+        return Attribute::set(fn ($v) => ($v = strtoupper(trim((string) $v))) === '' ? null : $v);
+    }
+
+    public static function skuPattern(): string
+    {
+        $pad = (int) config('sku.pad');
+        $max = max($pad + 1, (int) config('sku.max_digits'));
+
+        return '/^'.preg_quote(config('sku.prefix'), '/').'(\d{'.$pad.'}|[1-9]\d{'.$pad.','.($max - 1).'})$/';
+    }
+
+    public static function formatSku(int $n): string
+    {
+        if (strlen((string) $n) > max((int) config('sku.pad'), (int) config('sku.max_digits'))) {
+            throw new \DomainException('No more EA IDs are available: the maximum of '.config('sku.max_digits').' digits is reached.');
+        }
+
+        return config('sku.prefix').str_pad((string) $n, (int) config('sku.pad'), '0', STR_PAD_LEFT);
+    }
+
+    /** Highest number among SKUs in the current format, plus 1 (1 when there are none). Gaps are not filled. */
+    public static function nextSkuNumber(): int
+    {
+        $prefix = config('sku.prefix');
+        $max = self::where('sku', 'like', $prefix.'%')->pluck('sku')
+            ->filter(fn ($s) => preg_match(self::skuPattern(), $s))
+            ->map(fn ($s) => (int) substr($s, strlen($prefix)))->max();
+
+        return ($max ?? 0) + 1;
+    }
+
+    public static function nextSku(): string
+    {
+        return self::formatSku(self::nextSkuNumber());
+    }
+
+    /** Validation closure for forms: format + unique, on the normalized value. */
+    public static function skuRule(?int $ignoreId = null): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail) use ($ignoreId) {
+            $v = strtoupper(trim((string) $value));
+            if ($v === '') {
+                return;
+            }
+            if (! preg_match(self::skuPattern(), $v)) {
+                $fail('Use the format '.self::formatSku(1).'.');
+            } elseif (self::where('sku', $v)->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))->exists()) {
+                $fail('This EA ID is already used by another EA.');
+            }
+        };
+    }
+
+    /** Same "was public" rule as the slug redirect: published_at set or status published (legacy rows may lack published_at). */
+    public function wasPublic(bool $original = false): bool
+    {
+        $get = fn ($k) => $original ? $this->getOriginal($k) : $this->{$k};
+
+        return $get('published_at') !== null || $get('status') === self::PUBLISHED;
+    }
+
+    /** Locked = was public and has a SKU. A legacy public EA without one can still get one. */
+    public function skuLocked(): bool
+    {
+        return $this->exists && $this->wasPublic(true) && trim((string) $this->getOriginal('sku')) !== '';
+    }
+
+    /** The explicit "Change EA ID" override path. */
+    public function changeSku(string $new, ?User $by): void
+    {
+        $new = strtoupper(trim($new));
+        $v = Validator::make(['sku' => $new], ['sku' => ['required', self::skuRule($this->id)]]);
+        if ($v->fails()) {
+            throw new \InvalidArgumentException($v->errors()->first('sku'));
+        }
+        $old = $this->sku;
+        if ($new === $old) {
+            return;
+        }
+        $this->allowSkuChange = true;
+        try {
+            $this->update(['sku' => $new]);
+        } finally {
+            $this->allowSkuChange = false;
+        }
+        Log::warning('product sku changed after publish', ['product_id' => $this->id, 'old' => $old, 'new' => $this->sku, 'user_id' => $by?->id]);
     }
 
     /** First unused slug of the form base-2, base-3 ... */
@@ -55,6 +155,9 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $p) {
+            if ($p->isDirty('sku') && $p->skuLocked() && ! $p->allowSkuChange) {
+                throw new \DomainException('The EA ID is locked because this EA has been published. Use "Change EA ID".');
+            }
             // is_active is derived from status. On an existing row a direct is_active write is ignored (status is the
             // single source, changed only by transitionTo). A new row without a status keeps the legacy mapping for factories.
             if (! $p->exists && ! $p->isDirty('status') && $p->isDirty('is_active')) {

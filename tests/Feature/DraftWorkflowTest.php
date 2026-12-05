@@ -207,7 +207,7 @@ class DraftWorkflowTest extends TestCase
     public function test_ac14_admin_walks_draft_to_review_to_published_to_draft(): void
     {
         $admin = $this->user(true);
-        $p = $this->product();
+        $p = $this->product(['sku' => 'T10EA-0001']);
 
         $p->transitionTo('in_review', $admin);
         $p->transitionTo('published', $admin);
@@ -257,24 +257,24 @@ class DraftWorkflowTest extends TestCase
     public function test_ac15_publish_gate_lists_only_missing_fields_and_keeps_status(): void
     {
         $admin = $this->user(true);
-        $p = $this->product(['status' => 'in_review', 'meta_title' => null, 'meta_description' => '   ']);
+        $p = $this->product(['status' => 'in_review', 'meta_title' => null, 'meta_description' => '   ', 'sku' => null]);
         try {
             $p->transitionTo('published', $admin);
             $this->fail('should be blocked');
         } catch (\DomainException $e) {
-            $this->assertSame('Cannot publish. Missing: SEO title, Meta description.', $e->getMessage());
+            $this->assertSame('Cannot publish. Missing: SEO title, Meta description, EA ID (SKU).', $e->getMessage());
         }
         $this->assertSame('in_review', $p->fresh()->status);
 
         $p->update(['meta_title' => 'T']);
-        $this->expectExceptionMessage('Cannot publish. Missing: Meta description.');
+        $this->expectExceptionMessage('Cannot publish. Missing: Meta description, EA ID (SKU).');
         $p->fresh()->transitionTo('published', $admin);
     }
 
     public function test_ac15_publish_action_shows_the_notification_and_keeps_status(): void
     {
         $this->actingAs($this->user(true));
-        $p = $this->product(['status' => 'in_review', 'meta_description' => null]);
+        $p = $this->product(['status' => 'in_review', 'meta_description' => null, 'sku' => 'T10EA-0001']);
 
         Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
             ->callAction('publish')
@@ -286,7 +286,7 @@ class DraftWorkflowTest extends TestCase
     public function test_ac14_filament_actions_follow_status_and_publish_works(): void
     {
         $this->actingAs($this->user(true));
-        $p = $this->product();
+        $p = $this->product(['sku' => 'T10EA-0001']);
         $page = fn () => Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()]);
 
         $page()->assertActionVisible('submit_for_review')->assertActionHidden('publish')->assertActionHidden('unpublish');
@@ -460,7 +460,7 @@ class DraftWorkflowTest extends TestCase
     public function test_m3_publish_validates_the_current_form_not_the_saved_record(): void
     {
         $this->actingAs($this->user(true));
-        $p = $this->product(['status' => 'in_review']);
+        $p = $this->product(['status' => 'in_review', 'sku' => 'T10EA-0001']);
 
         Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
             ->fillForm(['meta_description' => ''])->callAction('publish')

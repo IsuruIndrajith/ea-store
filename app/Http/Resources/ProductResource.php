@@ -59,6 +59,7 @@ class ProductResource extends JsonResource
         return [
             'id' => $this->id,
             'slug' => $this->slug,
+            'sku' => $this->sku,
             'name' => $this->name,
             'thumbnail_url' => self::absUrl(Mql5Scrub::clean($this->thumbnail_url)),
             'version' => $this->version,

@@ -6,6 +6,7 @@ use App\Filament\Resources\ProductResource;
 use App\Models\Product;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
@@ -63,6 +64,22 @@ class EditProduct extends EditRecord
                 ->visible(fn () => $admin() && $this->record->status === Product::IN_REVIEW),
             $move('unpublish', 'Unpublish', Product::DRAFT, 'danger', 'heroicon-o-eye-slash')
                 ->visible(fn () => $admin() && $this->record->status === Product::PUBLISHED),
+            Action::make('change_sku')
+                ->label('Change EA ID')->icon('heroicon-o-identification')->color('danger')
+                ->visible(fn () => $admin() && $this->record->skuLocked())
+                ->requiresConfirmation()
+                ->modalDescription('This EA is public. Changing its EA ID changes what visitors and search data show. The change is logged.')
+                ->form(fn () => [
+                    TextInput::make('sku')->label('New EA ID')->required()->placeholder(Product::formatSku(1))
+                        ->rule(fn () => Product::skuRule($this->record->id))
+                        ->helperText('Format '.Product::formatSku(1).'.'),
+                ])
+                ->action(function (array $data) {
+                    $this->record->changeSku($data['sku'], auth()->user());
+                    $this->record->refresh();
+                    $this->fillForm();
+                    Notification::make()->success()->title('EA ID changed')->send();
+                }),
             Action::make('release')
                 ->label('Release to ea-hub')
                 ->icon('heroicon-o-lock-open')
