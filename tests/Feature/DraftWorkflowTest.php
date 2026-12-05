@@ -566,4 +566,32 @@ class DraftWorkflowTest extends TestCase
             ->callAction('publish')->assertNotified('Cannot publish. '.BundleResource::MSG_NO_ID);
         $this->assertFalse($bundle->fresh()->is_published);
     }
+
+    /** Regression: the edit page crashed (500) for any record with included EAs. Renders over HTTP, then clicks the real actions. */
+    public function test_r1_edit_page_renders_with_included_eas_for_bundles_and_memberships_and_actions_work(): void
+    {
+        $product = $this->product(['status' => 'published', 'name' => 'Included EA Name']);
+        $this->actingAs($this->user(true));
+
+        foreach (['bundle' => 'bun', 'membership' => 'mem'] as $type => $slug) {
+            $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', [
+                'hub_id' => $type === 'bundle' ? 1 : 2, 'type' => $type, 'name' => ucfirst($type), 'slug' => $slug, 'checkout_product_id' => '99',
+                'items' => [['ea_slug' => $product->slug, 'position' => 0]],
+            ])->assertSuccessful();
+            $b = Bundle::where('slug', $slug)->first();
+
+            $this->get(BundleResource::getUrl('edit', ['record' => $b]))->assertOk();
+
+            $page = fn () => Livewire::test(EditBundle::class, ['record' => $b->getRouteKey()]);
+            // The select label and search are fetched by the browser through these Livewire calls (the 500 came from here).
+            $t = $page();
+            $path = 'data.item_rows.'.array_key_first($t->get('data.item_rows')).'.product_id';
+            $this->assertSame('Included EA Name (MT5)', $t->instance()->getFormSelectOptionLabel($path));
+            $this->assertNotEmpty($t->instance()->getFormSelectSearchResults($path, 'Included'));
+            $page()->assertOk()->callAction('publish')->assertHasNoErrors();
+            $this->assertTrue($b->fresh()->is_published);
+            $page()->assertOk()->callAction('unpublish');
+            $this->assertFalse($b->fresh()->is_published);
+        }
+    }
 }

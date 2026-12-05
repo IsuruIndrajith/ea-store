@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SetReviewResource;
 use App\Models\Product;
+use App\Models\Redirect;
 use App\Models\SetReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -34,7 +35,8 @@ class SetReviewSyncController extends Controller
 
         // external_id survives a store slug rename; the slug is only the fallback for legacy data.
         $product = (isset($data['external_id']) ? Product::where('external_id', $data['external_id'])->first() : null)
-            ?? Product::where('slug', $data['product_slug'])->first();
+            ?? Product::where('slug', $data['product_slug'])->first()
+            ?? (($moved = Redirect::claimableBehind($data['product_slug'], $data['external_id'] ?? null)) ? $moved : null); // old slug of a renamed product
 
         $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
 

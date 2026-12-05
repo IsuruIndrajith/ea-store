@@ -136,6 +136,92 @@ class SlugVersionTest extends TestCase
         $this->assertSame($p->id, SetReview::first()->product_id);
     }
 
+    public function test_hub_resync_with_the_old_slug_after_apply_claims_the_same_product(): void
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+        $legacy = $this->live('legacy-mt5-v13'); // external_id NULL, as on the dev DB
+
+        $this->artisan('products:strip-slug-versions', ['--apply' => true])
+            ->expectsOutputToContain('legacy-mt5-v13')
+            ->assertSuccessful();
+        $this->assertSame('legacy-mt5', $legacy->fresh()->slug);
+
+        $this->withToken('k')->postJson('/api/internal/products/sync', [
+            'external_id' => 'ea-hub:ea:5', 'slug' => 'legacy-mt5-v13', 'name' => 'Legacy', 'version' => 'v13', 'platform' => 'MT5',
+            'market' => 'XAUUSD', 'price_cents' => 4900, 'sale_price_cents' => 4900,
+        ])->assertSuccessful();
+
+        $this->assertSame(1, Product::count());
+        $this->assertSame('ea-hub:ea:5', $legacy->fresh()->external_id);
+        $this->assertSame(['/product/legacy-mt5-v13' => '/product/legacy-mt5'], $this->redirects());
+
+        $send = fn () => $this->withToken('k')->postJson('/api/internal/set-reviews/sync', [
+            'external_id' => 'ea-hub:ea:5', 'product_slug' => 'legacy-mt5-v13', 'slug' => 'legacy-mt5-v13-settings-guide', 'h1' => 'H',
+        ]);
+        $send()->assertSuccessful();
+        $send()->assertSuccessful();
+        $this->assertSame(1, SetReview::count());
+        $this->assertSame($legacy->id, SetReview::first()->product_id);
+    }
+
+    private function hubSync(array $o)
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+
+        return $this->withToken('k')->postJson('/api/internal/products/sync', $o + [
+            'name' => 'N', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'XAUUSD', 'price_cents' => 4900, 'sale_price_cents' => 4900,
+        ]);
+    }
+
+    public function test_r3_old_url_of_a_product_owned_by_another_external_id_returns_422_and_keeps_the_301(): void
+    {
+        $owned = $this->live('owned-v1');
+        $owned->update(['external_id' => 'ea-hub:ea:1']);
+        $owned->update(['slug' => 'owned']);
+
+        $this->hubSync(['external_id' => 'ea-hub:ea:99', 'slug' => 'owned-v1'])
+            ->assertStatus(422)->assertJsonPath('suggested_slug', 'owned-v1-2');
+
+        $this->assertSame(1, Product::count());
+        $this->assertSame('ea-hub:ea:1', $owned->fresh()->external_id);
+        $this->assertSame(['/product/owned-v1' => '/product/owned'], $this->redirects());
+    }
+
+    public function test_r1_set_review_sync_by_another_external_id_never_attaches_through_a_redirect(): void
+    {
+        config(['services.ea_store.internal_key' => 'k']);
+        $owned = $this->live('owned-v1');
+        $owned->update(['external_id' => 'ea-hub:ea:1']);
+        $owned->update(['slug' => 'owned']);
+        $sr = SetReview::create(['product_id' => $owned->id, 'product_slug' => 'owned', 'slug' => 'owned-guide', 'h1' => 'MINE', 'is_published' => false]);
+
+        $this->withToken('k')->postJson('/api/internal/set-reviews/sync', [
+            'external_id' => 'ea-hub:ea:98', 'product_slug' => 'owned-v1', 'slug' => 'other-guide', 'h1' => 'INJECTED',
+        ])->assertSuccessful();
+
+        $this->assertSame('MINE', $sr->fresh()->h1);
+        $this->assertSame(2, SetReview::count());
+        $this->assertNull(SetReview::where('h1', 'INJECTED')->first()->product_id);
+    }
+
+    public function test_r2_manual_redirect_does_not_hand_an_unrelated_product_to_a_hub_ea(): void
+    {
+        $this->live('unrelated'); // external_id NULL
+        Redirect::create(['from_path' => '/product/discontinued', 'to_path' => '/product/unrelated']);
+
+        $this->hubSync(['external_id' => 'ea-hub:ea:77', 'slug' => 'discontinued'])->assertSuccessful();
+
+        $this->assertNull(Product::where('slug', 'unrelated')->first()->external_id);
+        $this->assertSame('ea-hub:ea:77', Product::where('slug', 'discontinued')->first()->external_id);
+    }
+
+    public function test_apply_table_shows_old_slug_in_the_old_column(): void
+    {
+        $this->live('tbl-v1');
+        Artisan::call('products:strip-slug-versions', ['--apply' => true]);
+        $this->assertMatchesRegularExpression('/\|\s*\d+\s*\|\s*published\s*\|\s*tbl-v1\s*\|\s*tbl\s*\|\s*renamed/', Artisan::output());
+    }
+
     public function test_patterns_come_from_config(): void
     {
         config(['slugs.version_patterns' => []]);

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Redirect;
 use App\Services\HubImageLocalizer;
 use App\Services\TaxonomySync;
 use Illuminate\Http\JsonResponse;
@@ -57,7 +58,7 @@ class ProductSyncController extends Controller
 
         $match = $this->match($data);
         if ($match === false) {
-            $owner = Product::where('slug', $data['slug'])->first();
+            $owner = Product::where('slug', $data['slug'])->first() ?? Redirect::productBehind($data['slug']);
             $suggested = Product::freeSlug($data['slug']);
 
             return response()->json([
@@ -85,7 +86,8 @@ class ProductSyncController extends Controller
         }
         $bySlug = Product::where('slug', $data['slug'])->first();
         if (! $bySlug) {
-            return null;
+            // The slug may be the old URL of a renamed product (hub keeps the versioned slug): see Redirect::claimableBehind.
+            return Redirect::claimableBehind($data['slug'], $ext);
         }
 
         // Without an external_id a slug match is only allowed on an unowned product: an owned draft is never taken over.
