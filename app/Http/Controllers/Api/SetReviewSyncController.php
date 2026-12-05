@@ -15,6 +15,8 @@ class SetReviewSyncController extends Controller
 {
     public function __invoke(Request $request): SetReviewResource
     {
+        set_time_limit(120);
+
         $data = $request->validate([
             'product_slug' => ['required', 'string', 'max:255'],
             'external_id' => ['nullable', 'string', 'max:191'],

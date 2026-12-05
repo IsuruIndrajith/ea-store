@@ -16,8 +16,12 @@ use Illuminate\Support\Facades\Log;
 
 class ProductSyncController extends Controller
 {
+    private ?HubImageLocalizer $localizer = null;
+
     public function __invoke(Request $request): ProductResource|JsonResponse
     {
+        set_time_limit(120); // the hub images are downloaded one by one (15s each at most); matches the hub client timeout
+
         $data = $request->validate([
             'external_id' => ['nullable', 'string', 'max:191'],
             'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
@@ -74,7 +78,16 @@ class ProductSyncController extends Controller
 
         $data = $this->localizeImages($data, $match);
 
-        return DB::transaction(fn () => $this->store($data, $match, $ignored));
+        $resource = DB::transaction(fn () => $this->store($data, $match, $ignored));
+
+        // A failed copy keeps the hub URL in the draft; tell the caller so it is not mistaken for a clean send.
+        $failed = array_values($this->localizer?->failedUrls ?? []);
+
+        return $resource->additional($resource->additional + ['images' => [
+            'localized' => $this->localizer?->localized ?? 0,
+            'failed' => count($failed),
+            'failed_urls' => array_slice($failed, 0, 20),
+        ]]);
     }
 
     /** external_id first, then an unowned slug. null = create, false = slug owned by another external_id. */
@@ -117,7 +130,7 @@ class ProductSyncController extends Controller
     private function localizeImages(array $data, ?Product $match): array
     {
         $locked = $match?->locked_fields ?? [];
-        $img = app(HubImageLocalizer::class);
+        $img = $this->localizer = app(HubImageLocalizer::class);
         $slug = $match?->slug ?? $data['slug'];
         // Locked fields are skipped: the stored value wins in store() anyway.
         if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
