@@ -134,9 +134,11 @@ class ProductSyncController extends Controller
         if (SetReview::where('product_id', $p->id)->exists()) {
             return;
         }
+        // Only unowned rows (no external_id) match by slug; an owned row must match by its external_id.
         SetReview::whereNull('product_id')
-            ->where(fn ($q) => $q->where('product_slug', $hubSlug)->when($p->external_id, fn ($q, $e) => $q->orWhere('external_id', $e)))
-            ->orderBy('id')->limit(1)->update(['product_id' => $p->id, 'product_slug' => $p->slug]);
+            ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('external_id')->where('product_slug', $hubSlug))
+                ->when($p->external_id, fn ($q, $e) => $q->orWhere('external_id', $e)))
+            ->orderBy('id')->first()?->linkTo($p);
     }
 
     /** Downloads run before the DB transaction so slow hub requests never hold a lock. */

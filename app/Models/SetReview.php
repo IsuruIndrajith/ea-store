@@ -41,6 +41,16 @@ class SetReview extends Model
         ];
     }
 
+    /** Attach to a product. A live review without a product was never properly published: it goes to draft and its slug is editable again. */
+    public function linkTo(Product $p): void
+    {
+        $this->fill(['product_id' => $p->id, 'product_slug' => $p->slug]);
+        if ($this->status === self::PUBLISHED) {
+            $this->fill(['status' => self::DRAFT, 'published_at' => null]);
+        }
+        $this->save();
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

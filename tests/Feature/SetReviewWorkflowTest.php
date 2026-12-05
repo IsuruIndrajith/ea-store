@@ -92,7 +92,7 @@ class SetReviewWorkflowTest extends TestCase
         $p = $this->product(['slug' => 'btx']);
         $orphan = SetReview::create(['slug' => 'o', 'product_slug' => 'btx', 'status' => 'published']);
         $other = SetReview::create(['slug' => 'n', 'product_slug' => 'no-such-product', 'status' => 'published']);
-        $linked = SetReview::create(['slug' => 'l', 'product_id' => $p->id, 'product_slug' => 'btx', 'status' => 'published']);
+        $linked = SetReview::create(['slug' => 'l', 'product_id' => $this->product(['slug' => 'other-ea', 'external_id' => 'e9'])->id, 'product_slug' => 'other-ea', 'status' => 'published']);
 
         Artisan::call('set-reviews:link-published-orphans', ['--dry-run' => true]);
         $this->assertSame(['published', null], [$orphan->fresh()->status, $orphan->fresh()->product_id]);
@@ -179,12 +179,14 @@ class SetReviewWorkflowTest extends TestCase
             $this->assertSame([], $this->getJson('/api/set-reviews')->json('data'));
             $this->assertStringNotContainsString('srw-settings', $this->getJson('/api/sitemap')->getContent());
             $this->assertNull($this->getJson('/api/products/srw-ea')->json('data.set_review_slug'));
+            $this->assertNull($this->getJson('/api/products/srw-ea')->json('data.set_review_data')); // B1: no content leak
         }
         $r->update(['status' => 'published']);
         $this->getJson('/api/set-reviews/srw-settings')->assertOk()->assertJsonPath('data.is_published', true);
         $this->assertCount(1, $this->getJson('/api/set-reviews')->json('data'));
         $this->assertStringContainsString('srw-settings', $this->getJson('/api/sitemap')->getContent());
         $this->assertSame('srw-settings', $this->getJson('/api/products/srw-ea')->json('data.set_review_slug'));
+        $this->assertSame('V', $this->getJson('/api/products/srw-ea')->json('data.set_review_data.final_verdict'));
     }
 
     // ─── Auto-unpublish (GATE 1) ─────────────────────────────────────────────
@@ -416,5 +418,76 @@ class SetReviewWorkflowTest extends TestCase
         $this->actingAs($this->user());
         Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->call('save')->assertHasNoFormErrors();
         $this->assertNull($r->fresh()->locked_fields);
+    }
+
+    public function test_m1_hub_shaped_content_saved_unchanged_locks_nothing(): void
+    {
+        $r = $this->review(['content' => [
+            'risk_disclaimer' => 'Risk.', 'who_should_use' => ['a', 'b'], 'final_verdict' => 'V',
+            'set_files' => [['name' => 'a.set', 'body_md' => null]], 'faqs' => [['question' => 'Q', 'answer' => 'A']],
+            'load_set_steps' => [['platform' => 'MT5', 'steps' => 'Open it']],
+        ]]);
+        $this->actingAs($this->user());
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->call('save')->assertHasNoFormErrors();
+        $this->assertNull($r->fresh()->locked_fields);
+    }
+
+    public function test_m1_orphan_slug_match_never_takes_a_review_owned_by_another_external_id(): void
+    {
+        $owned = SetReview::create(['slug' => 'o', 'product_slug' => 'hub-slug', 'external_id' => 'ea-hub:ea:99']);
+        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', [
+            'external_id' => self::EXT, 'slug' => 'hub-slug', 'name' => 'N', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
+            'price_cents' => 1, 'sale_price_cents' => 1,
+        ])->assertSuccessful();
+        $this->assertNull($owned->fresh()->product_id);
+    }
+
+    public function test_m2_command_skips_products_with_a_review_and_orphans_owned_by_another_ea(): void
+    {
+        $p = $this->product(['slug' => 'has-one']);
+        SetReview::create(['slug' => 'l', 'product_id' => $p->id, 'product_slug' => 'has-one', 'status' => 'draft']);
+        $second = SetReview::create(['slug' => 's', 'product_slug' => 'has-one', 'status' => 'published']);
+        $p2 = $this->product(['slug' => 'other', 'external_id' => 'ea-hub:ea:2']);
+        $foreign = SetReview::create(['slug' => 'f', 'product_slug' => 'other', 'external_id' => 'ea-hub:ea:99', 'status' => 'published']);
+
+        Artisan::call('set-reviews:link-published-orphans');
+
+        $this->assertSame(['published', null], [$second->fresh()->status, $second->fresh()->product_id]);
+        $this->assertSame(['published', null], [$foreign->fresh()->status, $foreign->fresh()->product_id]);
+    }
+
+    public function test_m3_auto_unpublish_also_covers_a_review_joined_by_slug_only(): void
+    {
+        $p = $this->product();
+        $slugOnly = SetReview::create(['slug' => 'so', 'product_slug' => 'srw-ea', 'status' => 'published']);
+        $p->transitionTo('draft', $this->user());
+        $this->assertSame(['draft', false], [$slugOnly->fresh()->status, $slugOnly->fresh()->is_published]);
+    }
+
+    public function test_m4_command_clears_published_at_of_a_linked_orphan_and_keeps_live_rows(): void
+    {
+        $p = $this->product(['slug' => 'btx']);
+        $orphan = SetReview::create(['slug' => 'o', 'product_slug' => 'btx', 'status' => 'published']);
+        $live = SetReview::create(['slug' => 'l', 'product_id' => $this->product(['slug' => 'live', 'external_id' => 'e3'])->id, 'product_slug' => 'live', 'status' => 'published']);
+        $this->assertNotNull($orphan->fresh()->published_at);
+
+        Artisan::call('set-reviews:link-published-orphans');
+
+        $this->assertSame(['draft', null, $p->id], [$orphan->fresh()->status, $orphan->fresh()->published_at, $orphan->fresh()->product_id]);
+        $this->assertNotNull($live->fresh()->published_at);
+    }
+
+    public function test_m7_product_sync_linking_a_published_orphan_moves_it_to_draft(): void
+    {
+        $orphan = SetReview::create(['slug' => 'o', 'product_slug' => 'hub-slug', 'external_id' => self::EXT, 'status' => 'published']);
+        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', [
+            'external_id' => self::EXT, 'slug' => 'hub-slug', 'name' => 'N', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X',
+            'price_cents' => 1, 'sale_price_cents' => 1,
+        ])->assertSuccessful();
+
+        $o = $orphan->fresh();
+        $this->assertSame(['draft', false, null], [$o->status, $o->is_published, $o->published_at]);
+        $this->assertNotNull($o->product_id);
+        $this->getJson('/api/set-reviews/o')->assertNotFound();
     }
 }

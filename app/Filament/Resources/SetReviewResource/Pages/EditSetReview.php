@@ -81,7 +81,7 @@ class EditSetReview extends EditRecord
 
         // Locks: a key is added only when its value really changed vs the stored one (ea-hub then leaves it alone).
         $norm = fn ($v) => is_array($v)
-            ? (array_is_list($v) && collect($v)->every('is_scalar')
+            ? (array_is_list($v) && collect($v)->every(fn ($x) => is_scalar($x))
                 ? implode("\n", array_filter(array_map('strval', $v)))
                 : json_encode(array_map(fn ($r) => is_array($r) ? collect($r)->sortKeys()->all() : $r, array_values($v))))
             : trim(str_replace("\r\n", "\n", (string) $v));

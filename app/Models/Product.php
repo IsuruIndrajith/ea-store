@@ -147,7 +147,10 @@ class Product extends Model
             }
             // A product leaving published takes its set review off the site (one place: every status path ends here).
             if ($p->wasChanged('status') && $p->getOriginal('status') === self::PUBLISHED) {
-                SetReview::where('product_id', $p->id)->whereIn('status', [SetReview::PUBLISHED, SetReview::IN_REVIEW])->get()
+                // Same join as the public API: product_slug when there is no product_id.
+                SetReview::where(fn ($q) => $q->where('product_id', $p->id)
+                    ->orWhere(fn ($q) => $q->whereNull('product_id')->whereIn('product_slug', [$p->getOriginal('slug'), $p->slug])))
+                    ->whereIn('status', [SetReview::PUBLISHED, SetReview::IN_REVIEW])->get()
                     ->each(fn (SetReview $s) => $s->update(['status' => SetReview::DRAFT]));
             }
             if ($p->wasChanged('slug')) {

@@ -15,15 +15,27 @@ class LinkPublishedOrphanSetReviews extends Command
 
     public function handle(): int
     {
-        $rows = SetReview::whereNull('product_id')->where('status', SetReview::PUBLISHED)->get()
-            ->map(fn (SetReview $s) => [$s, Product::where('slug', $s->product_slug)->first()])
-            ->filter(fn (array $pair) => $pair[1] !== null);
+        $rows = collect();
+        foreach (SetReview::whereNull('product_id')->where('status', SetReview::PUBLISHED)->get() as $s) {
+            $p = Product::where('slug', $s->product_slug)->first();
+            if (! $p) {
+                continue;
+            }
+            $skip = SetReview::where('product_id', $p->id)->exists() ? 'product already has a set review'
+                : ($s->external_id !== null && $s->external_id !== $p->external_id ? 'belongs to another ea-hub EA' : null);
+            if ($skip) {
+                $this->warn("Skipped set review {$s->id}: {$skip}.");
 
-        $this->table(['set review id', 'slug', 'product id', 'product slug'], $rows->map(fn ($p) => [$p[0]->id, $p[0]->slug, $p[1]->id, $p[1]->slug])->all());
+                continue;
+            }
+            $rows->push([$s, $p]);
+        }
+
+        $this->table(['set review id', 'slug', 'product id', 'product slug'], $rows->map(fn ($r) => [$r[0]->id, $r[0]->slug, $r[1]->id, $r[1]->slug])->all());
 
         if (! $this->option('dry-run')) {
-            // Model update on purpose: the saving hook derives is_published from status.
-            $rows->each(fn (array $p) => $p[0]->update(['product_id' => $p[1]->id, 'product_slug' => $p[1]->slug, 'status' => SetReview::DRAFT]));
+            // Model save on purpose: the saving hook derives is_published from status. linkTo also clears published_at.
+            $rows->each(fn (array $r) => $r[0]->linkTo($r[1]));
         }
         $this->info(($this->option('dry-run') ? 'Dry run, would change ' : 'Changed ').$rows->count().' set review(s).');
 
