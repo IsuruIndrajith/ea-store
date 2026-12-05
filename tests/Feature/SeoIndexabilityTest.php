@@ -90,7 +90,7 @@ class SeoIndexabilityTest extends TestCase
     public function test_locked_meta_survives_sync_and_unlocked_meta_is_overwritten(): void
     {
         config(['services.ea_store.internal_key' => self::KEY]);
-        $this->product(['meta_title' => 'Editor title', 'meta_description' => 'Editor desc', 'locked_fields' => ['meta_title']]);
+        $this->product(['status' => 'draft', 'meta_title' => 'Editor title', 'meta_description' => 'Editor desc', 'locked_fields' => ['meta_title']]);
         $sync = fn () => $this->withToken(self::KEY)->postJson('/api/internal/products/sync', [
             'slug' => 'qa-ea', 'name' => 'QA EA', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'XAUUSD',
             'price_cents' => 4900, 'sale_price_cents' => 4900, 'meta_title' => 'Hub title', 'meta_description' => 'Hub desc',

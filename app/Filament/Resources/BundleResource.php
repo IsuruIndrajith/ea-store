@@ -91,9 +91,9 @@ class BundleResource extends Resource
                 ->helperText(fn (?Bundle $record) => 'Pick the EAs that come with this '.($record?->type === 'membership' ? 'membership' : 'bundle').'.')
                 ->schema([
                     Select::make('product_id')->label('EA')->required()->distinct()->searchable()
-                        ->getSearchResultsUsing(fn (string $s) => Product::where('is_active', true)->where('name', 'like', "%{$s}%")
+                        ->getSearchResultsUsing(fn (string $search) => Product::where('is_active', true)->where('name', 'like', "%{$search}%")
                             ->orderBy('name')->limit(50)->get()->mapWithKeys(fn ($p) => [$p->id => self::eaLabel($p)])->all())
-                        ->getOptionLabelUsing(fn ($v) => ($p = Product::find($v)) ? self::eaLabel($p) : null),
+                        ->getOptionLabelUsing(fn ($value) => ($p = Product::find($value)) ? self::eaLabel($p) : null),
                 ])->reorderable()->addActionLabel('Add EA')->columnSpanFull()
                 ->required($published)
                 ->validationMessages(['required' => self::MSG_NO_EAS]),

@@ -44,7 +44,7 @@ class FilamentTaxonomyLockTest extends TestCase
 
         return Product::create($o + [
             'slug' => 'qa-ea', 'name' => 'QA EA', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'XAUUSD',
-            'price_cents' => 4900, 'sale_price_cents' => 4900, 'is_active' => true,
+            'price_cents' => 4900, 'sale_price_cents' => 4900, 'status' => 'draft',
             'short_description' => 'Old short', 'thumbnail_url' => '/images/eas/qa-ea/t.png',
             'extended' => ['short_description' => 'Old short', 'description_md' => 'Old md',
                 'images' => [['url' => '/images/eas/qa-ea/gallery/a.png', 'alt_text' => 'A', 'caption' => 'A', 'section' => 'overview']]],
@@ -242,6 +242,7 @@ class FilamentTaxonomyLockTest extends TestCase
         $p->refresh();
         $this->assertSame(['ea_categories', 'short_description'], $p->locked_fields);
         $this->assertSame([$hub], $p->extended['images']);
+        $p->update(['status' => 'published']);
         $this->getJson('/api/products/qa-ea')->assertOk()->assertJsonCount(1, 'data.extended.images');
     }
 

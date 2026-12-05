@@ -32,6 +32,12 @@ class ProductResource extends Resource
 
     protected static ?string $modelLabel = 'EA';
 
+    /** Only admins use this backend: every edit and status change requires the admin role. */
+    public static function canEdit($record): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     /** Leaf-category checkbox groups: key (parent id or 'other') => [label, [id => name]]. Active rows, sort_order. */
     public static function taxonomyGroups(): array
     {
@@ -85,10 +91,21 @@ class ProductResource extends Resource
                 Tabs\Tab::make('SEO')
                     ->icon('heroicon-o-magnifying-glass')
                     ->schema([
-                        TextInput::make('meta_title')->label('SEO title')->maxLength(255)
-                            ->helperText("Shown in Google. ' | Top10EA' is added automatically. Editing locks it against ea-hub overwrites."),
-                        Textarea::make('meta_description')->label('Meta description')->rows(3)
-                            ->helperText('Max 160 characters shown. Editing locks it against ea-hub overwrites.'),
+                        TextInput::make('slug')->label('Slug (URL)')->required()->maxLength(255)
+                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')->unique(ignoreRecord: true)
+                            ->validationMessages(['regex' => 'Use lowercase letters, numbers and single hyphens only.'])
+                            ->disabled(fn (?Product $record) => $record?->published_at !== null)
+                            ->helperText(fn (?Product $record) => $record?->published_at !== null
+                                ? 'The URL is fixed after first publish. Ask an admin to add a redirect if it must change.'
+                                : 'Editable until the first publish. Editing locks it against ea-hub overwrites.'),
+                        TextInput::make('meta_title')->label('SEO title')->maxLength(255)->live(debounce: 300)
+                            ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
+                            ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
+                            ->helperText("Shown in Google. ' | Top10EA' is added automatically. 60 characters is the target (soft limit). Editing locks it against ea-hub overwrites."),
+                        Textarea::make('meta_description')->label('Meta description')->rows(3)->live(debounce: 300)
+                            ->hint(fn (?string $state) => mb_strlen((string) $state).' / 160')
+                            ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 160 ? 'warning' : 'gray')
+                            ->helperText('160 characters is the target (soft limit). Editing locks it against ea-hub overwrites.'),
                         Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
                             ->helperText('Noindex removes this page from Google and the sitemap.'),
                         FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')
@@ -201,12 +218,20 @@ class ProductResource extends Resource
                 TextColumn::make('slug')->searchable()->color('gray')->size('sm'),
                 TextColumn::make('platform')->badge(),
                 TextColumn::make('version')->color('gray')->size('sm'),
-                Tables\Columns\IconColumn::make('is_active')
-                    ->label('Live')
-                    ->boolean(),
+                TextColumn::make('status')->badge()->sortable()
+                    ->color(fn (string $state) => match ($state) {
+                        Product::IN_REVIEW => 'warning',
+                        Product::PUBLISHED => 'success',
+                        default => 'gray',
+                    })
+                    ->formatStateUsing(fn (string $state) => str($state)->replace('_', ' ')->headline()->toString()),
             ])
             ->defaultSort('name')
-            ->filters([])
+            ->filters([
+                Tables\Filters\SelectFilter::make('status')->options([
+                    Product::DRAFT => 'Draft', Product::IN_REVIEW => 'In review', Product::PUBLISHED => 'Published',
+                ]),
+            ])
             ->actions([
                 Tables\Actions\EditAction::make()->label('Edit content'),
             ]);

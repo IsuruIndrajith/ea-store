@@ -46,12 +46,12 @@ class HomepageRedesignApiTest extends TestCase
 
         $off = $this->product('y', ['is_active' => false]);
         $this->assertNull($off->fresh()->published_at);
-        $off->update(['is_active' => true]);
+        $off->update(['status' => 'published']);
         $this->assertNotNull($off->fresh()->published_at);
 
         $first = $off->fresh()->published_at;
-        $off->update(['is_active' => false]);
-        $off->update(['is_active' => true]);
+        $off->update(['status' => 'draft']);
+        $off->update(['status' => 'published']);
         $this->assertEquals($first, $off->fresh()->published_at);
 
         config(['services.ea_store.internal_key' => 'k']);

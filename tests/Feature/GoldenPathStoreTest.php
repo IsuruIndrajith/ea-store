@@ -63,6 +63,15 @@ class GoldenPathStoreTest extends TestCase
             ->postJson('/api/internal/products/sync', $this->qaPayload($overrides));
     }
 
+    /** Sync (lands as draft) then publish it the way an admin would, so public API checks have a live product. */
+    private function syncPublic(array $overrides = []): TestResponse
+    {
+        $r = $this->syncQa($overrides);
+        Product::where('slug', 'qa-test-ea-001-v10')->first()?->update(['status' => 'published']);
+
+        return $r;
+    }
+
     // ─── Stage 4: Pre-publish exclusion ──────────────────────────────────────
 
     public function test_stage4_inactive_product_excluded_from_public_listing(): void
@@ -90,7 +99,7 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_stage6_synced_product_appears_in_public_listing(): void
     {
-        $this->syncQa()->assertSuccessful();
+        $this->syncPublic()->assertSuccessful();
 
         $index = $this->getJson('/api/products')->assertOk();
         $slugs = collect($index->json('data'))->pluck('slug');
@@ -99,7 +108,7 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_stage6_synced_product_detail_returns_correct_shape(): void
     {
-        $this->syncQa()->assertSuccessful();
+        $this->syncPublic()->assertSuccessful();
 
         $this->getJson('/api/products/qa-test-ea-001-v10')
             ->assertOk()
@@ -112,7 +121,7 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_stage6_response_includes_meta_fields(): void
     {
-        $this->syncQa()->assertSuccessful();
+        $this->syncPublic()->assertSuccessful();
 
         $this->getJson('/api/products/qa-test-ea-001-v10')
             ->assertOk()
@@ -124,14 +133,14 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_stage8_unpublish_removes_product_from_public_api(): void
     {
-        // Active sync
         $this->syncQa(['is_active' => true])->assertSuccessful();
+        $this->getJson('/api/products')->assertOk()->assertJsonMissing(['slug' => 'qa-test-ea-001-v10']);
+        Product::first()->update(['status' => 'published']);
         $this->getJson('/api/products')
             ->assertOk()
             ->assertJsonFragment(['slug' => 'qa-test-ea-001-v10']);
 
-        // Inactive sync
-        $this->syncQa(['is_active' => false])->assertSuccessful();
+        Product::first()->update(['status' => 'draft']);
 
         // Should not appear in listing
         $index = $this->getJson('/api/products')->assertOk();
@@ -202,7 +211,7 @@ class GoldenPathStoreTest extends TestCase
 
         // Laravel treats "yes" as truthy — it may pass or reject depending on validation rule
         // Record the actual behaviour; this is a contract observation, not a hard assertion
-        $this->assertContains($response->status(), [200, 422],
+        $this->assertContains($response->status(), [200, 201, 422],
             "is_active='yes' returned unexpected status {$response->status()}");
     }
 
@@ -225,7 +234,7 @@ class GoldenPathStoreTest extends TestCase
         $xssName = '<img src=x onerror=alert(1)>';
         $xssDesc = '<script>alert(1)</script>';
 
-        $this->syncQa(['name' => $xssName, 'description' => $xssDesc])->assertSuccessful();
+        $this->syncPublic(['name' => $xssName, 'description' => $xssDesc])->assertSuccessful();
 
         $response = $this->getJson('/api/products/qa-test-ea-001-v10')->assertOk();
 
@@ -238,7 +247,7 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_negative_emoji_and_multibyte_round_trip(): void
     {
-        $this->syncQa([
+        $this->syncPublic([
             'name' => 'Gold EA 🥇 & <best>',
             'description' => '日本語テスト',
         ])->assertSuccessful();
@@ -253,7 +262,7 @@ class GoldenPathStoreTest extends TestCase
 
     public function test_negative_product_with_no_images_returns_empty_array(): void
     {
-        $this->syncQa(['extended' => ['images' => [], 'faqs' => [], 'description_md' => null]])->assertSuccessful();
+        $this->syncPublic(['extended' => ['images' => [], 'faqs' => [], 'description_md' => null]])->assertSuccessful();
 
         $response = $this->getJson('/api/products/qa-test-ea-001-v10')->assertOk();
 
@@ -267,7 +276,7 @@ class GoldenPathStoreTest extends TestCase
     public function test_negative_very_long_description_stored_and_returned_intact(): void
     {
         $long = str_repeat('a', 10000);
-        $this->syncQa(['description' => $long])->assertSuccessful();
+        $this->syncPublic(['description' => $long])->assertSuccessful();
 
         $response = $this->getJson('/api/products/qa-test-ea-001-v10')->assertOk();
         $this->assertSame($long, $response->json('data.description'));

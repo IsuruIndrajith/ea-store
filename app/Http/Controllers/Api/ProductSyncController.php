@@ -8,15 +8,18 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Services\HubImageLocalizer;
 use App\Services\TaxonomySync;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ProductSyncController extends Controller
 {
-    public function __invoke(Request $request): ProductResource
+    public function __invoke(Request $request): ProductResource|JsonResponse
     {
         $data = $request->validate([
-            'slug' => ['required', 'string', 'max:255', 'alpha_dash:ascii'],
+            'external_id' => ['nullable', 'string', 'max:191'],
+            'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
             'name' => ['required', 'string', 'max:255'],
             'version' => ['required', 'string', 'max:50'],
             'platform' => ['required', 'string', 'max:50'],
@@ -36,7 +39,6 @@ class ProductSyncController extends Controller
             'features.*' => ['string'],
             'vendor_url' => ['nullable', 'string', 'max:500'],
             'myfxbook_link' => ['nullable', 'string', 'max:500'],
-            'is_active' => ['boolean'],
             'thumbnail_url' => ['nullable', 'string', 'max:500'],
             'extended' => ['nullable', 'array'],
             'set_review_data' => ['nullable', 'array'],
@@ -46,17 +48,66 @@ class ProductSyncController extends Controller
 
         TaxonomySync::validate($data);
 
-        $data = $this->localizeImages($data);
+        // The import token can never change visibility: these keys are dropped and logged.
+        $ignored = array_values(array_intersect(['status', 'is_active', 'published_at'], array_keys($request->all())));
+        if ($ignored) {
+            Log::warning('product sync: ignored publish fields', ['external_id' => $data['external_id'] ?? null, 'slug' => $data['slug'], 'keys' => $ignored]);
+        }
 
-        return DB::transaction(fn () => $this->store($data));
+        $match = $this->match($data);
+        if ($match === false) {
+            return response()->json(['message' => 'Slug already used by another product.'], 422);
+        }
+        if ($match && $match->status !== Product::DRAFT) {
+            return $this->frozen($match, $data, $ignored);
+        }
+
+        $data = $this->localizeImages($data, $match);
+
+        return DB::transaction(fn () => $this->store($data, $match, $ignored));
+    }
+
+    /** external_id first, then an unowned slug. null = create, false = slug owned by another external_id. */
+    private function match(array $data): Product|false|null
+    {
+        $ext = $data['external_id'] ?? null;
+        if ($ext !== null && $p = Product::where('external_id', $ext)->first()) {
+            return $p;
+        }
+        $bySlug = Product::where('slug', $data['slug'])->first();
+        if (! $bySlug) {
+            return null;
+        }
+
+        // Without an external_id a slug match is only allowed on an unowned product: an owned draft is never taken over.
+        if ($bySlug->external_id !== null && ($ext !== null || $bySlug->status === Product::DRAFT)) {
+            return false;
+        }
+        if ($ext !== null && $bySlug->status !== Product::DRAFT) {
+            Log::warning('product sync: unowned live product claimed by slug', ['product_id' => $bySlug->id, 'external_id' => $ext, 'status' => $bySlug->status]);
+        }
+
+        return $bySlug;
+    }
+
+    /** In review or published: a re-import changes nothing but the identity link, and is logged. */
+    private function frozen(Product $p, array $data, array $ignored): ProductResource
+    {
+        if ($p->external_id === null && ($data['external_id'] ?? null) !== null) {
+            $p->update(['external_id' => $data['external_id']]);
+        }
+        Log::info('product sync: re-import skipped, product is not a draft', ['product_id' => $p->id, 'status' => $p->status]);
+
+        return (new ProductResource($p->load('categories', 'eaCategories', 'currencyPairs')))
+            ->additional(['skipped_locked' => [], 'created_inactive' => [], 'ignored_fields' => $ignored, 'frozen' => true]);
     }
 
     /** Downloads run before the DB transaction so slow hub requests never hold a lock. */
-    private function localizeImages(array $data): array
+    private function localizeImages(array $data, ?Product $match): array
     {
-        $locked = Product::where('slug', $data['slug'])->value('locked_fields') ?? [];
+        $locked = $match?->locked_fields ?? [];
         $img = app(HubImageLocalizer::class);
-        $slug = $data['slug'];
+        $slug = $match?->slug ?? $data['slug'];
         // Locked fields are skipped: the stored value wins in store() anyway.
         if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
             $data['thumbnail_url'] = $img->localize($data['thumbnail_url'], $slug, 'thumb');
@@ -78,9 +129,8 @@ class ProductSyncController extends Controller
         return $data;
     }
 
-    private function store(array $data): ProductResource
+    private function store(array $data, ?Product $existing, array $ignored): ProductResource
     {
-        $existing = Product::where('slug', $data['slug'])->first();
         $locked = $existing?->locked_fields ?? [];
         $skipped = [];
 
@@ -98,7 +148,6 @@ class ProductSyncController extends Controller
             'features' => $data['features'] ?? [],
             'vendor_url' => $data['vendor_url'] ?? null,
             'myfxbook_link' => $data['myfxbook_link'] ?? null,
-            'is_active' => $data['is_active'] ?? true,
             'set_review_data' => $data['set_review_data'] ?? null,
         ];
 
@@ -141,10 +190,18 @@ class ProductSyncController extends Controller
         }
         $updateData['extended'] = $extended ?: null;
 
-        $product = Product::updateOrCreate(
-            ['slug' => $data['slug']],
-            $updateData
-        );
+        if ($existing) {
+            // Slug is editor-owned after the first import.
+            if ($existing->slug !== $data['slug']) {
+                $skipped[] = 'slug';
+            }
+            $existing->update($updateData + ($existing->external_id === null ? ['external_id' => $data['external_id'] ?? null] : []));
+            $product = $existing;
+        } else {
+            $product = Product::create($updateData + [
+                'slug' => $data['slug'], 'external_id' => $data['external_id'] ?? null, 'status' => Product::DRAFT,
+            ]);
+        }
 
         if (! empty($data['categories'])) {
             $categoryIds = collect($data['categories'])->map(function (string $slug) {
@@ -162,6 +219,7 @@ class ProductSyncController extends Controller
         return (new ProductResource($product->load('categories', 'eaCategories', 'currencyPairs')))->additional([
             'skipped_locked' => array_values(array_unique(array_merge($skipped, $result['skipped_locked']))),
             'created_inactive' => $result['created_inactive'],
+            'ignored_fields' => $ignored,
         ]);
     }
 }

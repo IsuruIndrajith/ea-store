@@ -37,7 +37,7 @@ class ProductSyncLockTest extends TestCase
     {
         return Product::create($attrs + [
             'slug' => 'qa-ea', 'name' => 'QA EA', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'XAUUSD',
-            'price_cents' => 4900, 'sale_price_cents' => 4900, 'is_active' => true,
+            'price_cents' => 4900, 'sale_price_cents' => 4900, 'status' => 'draft',
         ]);
     }
 

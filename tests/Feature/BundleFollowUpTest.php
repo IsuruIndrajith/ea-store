@@ -34,11 +34,21 @@ class BundleFollowUpTest extends TestCase
             'market' => 'XAUUSD', 'price_cents' => 100, 'sale_price_cents' => 100, 'is_active' => true]);
     }
 
+    /** The token cannot publish, so the helper plays the admin: it uses the same model method as the Filament Publish action. */
     private function sync(array $o = [])
     {
-        return $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', $o + [
-            'hub_id' => 1, 'type' => 'bundle', 'name' => 'Alpha', 'slug' => 'alpha', 'is_published' => true, 'items' => [],
+        $publish = $o['is_published'] ?? true;
+        unset($o['is_published']);
+        $r = $this->withToken(self::KEY)->postJson('/api/internal/bundles/sync', $o + [
+            'hub_id' => 1, 'type' => 'bundle', 'name' => 'Alpha', 'slug' => 'alpha', 'items' => [],
         ]);
+        if ($r->status() < 300) {
+            $admin = User::factory()->create();
+            $admin->forceFill(['is_admin' => true])->save();
+            Bundle::where('hub_id', $o['hub_id'] ?? 1)->first()->setPublished($publish, $admin);
+        }
+
+        return $r;
     }
 
     private function items(string ...$slugs): array
