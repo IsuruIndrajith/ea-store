@@ -95,6 +95,10 @@ class ProductResource extends JsonResource
                 if (! $sr) {
                     return Mql5Scrub::clean($this->set_review_data);
                 }
+                // A draft or in-review set review is not public, content included.
+                if (! $sr->is_published) {
+                    return null;
+                }
                 // Merge the top-level SEO fields into the content array so the
                 // existing SetReviewTab component receives one flat object.
                 $content = $sr->content ?? [];

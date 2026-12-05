@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SetReviewResource\Pages;
 
+use App\Filament\Concerns\HasWorkflowActions;
 use App\Filament\Resources\SetReviewResource;
 use Filament\Resources\Pages\EditRecord;
 
@@ -9,9 +10,11 @@ class EditSetReview extends EditRecord
 {
     protected static string $resource = SetReviewResource::class;
 
+    use HasWorkflowActions;
+
     protected function getHeaderActions(): array
     {
-        return [];
+        return [...$this->workflowActions(), $this->releaseAction()];
     }
 
     // ─── Flatten content JSON into virtual form fields ────────────────────────
@@ -52,6 +55,7 @@ class EditSetReview extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $ct = $this->record->content ?? [];
+        $stored = $ct;
 
         $stringFields = [
             'seo_introduction', 'customization_guidance', 'customization_cautions',
@@ -75,11 +79,34 @@ class EditSetReview extends EditRecord
 
         $data['content'] = $ct ?: null;
 
+        // Locks: a key is added only when its value really changed vs the stored one (ea-hub then leaves it alone).
+        $norm = fn ($v) => is_array($v)
+            ? (array_is_list($v) && collect($v)->every(fn ($x) => is_scalar($x))
+                ? implode("\n", array_filter(array_map('strval', $v)))
+                : json_encode(array_map(fn ($r) => is_array($r) ? collect($r)->sortKeys()->all() : $r, array_values($v))))
+            : trim(str_replace("\r\n", "\n", (string) $v));
+        $locked = $this->record->locked_fields ?? [];
+        $changed = [];
+        foreach (['slug', 'h1', 'meta_title', 'meta_description', 'focus_keyword'] as $f) {
+            if (array_key_exists($f, $data) && $norm($data[$f]) !== $norm($this->record->{$f})) {
+                $changed[] = $f;
+            }
+        }
+        foreach ($ct as $k => $v) {
+            if ($norm($v) !== $norm($stored[$k] ?? null)) {
+                $changed[] = "content.$k";
+            }
+        }
+
         // Thumbnail
         if (! empty($data['thumbnail_file'])) {
             $data['thumbnail_url'] = '/images/eas/'.ltrim($data['thumbnail_file'], '/');
         }
         unset($data['thumbnail_file']);
+        if (array_key_exists('thumbnail_url', $data) && $norm($data['thumbnail_url']) !== $norm($this->record->thumbnail_url)) {
+            $changed[] = 'thumbnail_url';
+        }
+        $data['locked_fields'] = array_values(array_unique([...$locked, ...$changed])) ?: null;
 
         return $data;
     }

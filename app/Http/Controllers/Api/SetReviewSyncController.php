@@ -5,21 +5,21 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SetReviewResource;
 use App\Models\Product;
-use App\Models\Redirect;
 use App\Models\SetReview;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class SetReviewSyncController extends Controller
 {
-    public function __invoke(Request $request): SetReviewResource
+    public function __invoke(Request $request): SetReviewResource|JsonResponse
     {
         set_time_limit(120);
 
         $data = $request->validate([
             'product_slug' => ['required', 'string', 'max:255'],
-            'external_id' => ['nullable', 'string', 'max:191'],
+            'external_id' => ['required', 'string', 'max:191'],
             'slug' => ['nullable', 'string', 'max:255'],
             'h1' => ['nullable', 'string', 'max:255'],
             'meta_title' => ['nullable', 'string', 'max:255'],
@@ -29,42 +29,69 @@ class SetReviewSyncController extends Controller
             'content' => ['nullable', 'array'],
         ]);
 
-        // The import token can never change visibility: dropped and logged, like the product sync.
+        // The import token can never change visibility: dropped, logged and returned.
         $ignored = array_values(array_intersect(['is_published', 'status', 'published_at'], array_keys($request->all())));
         if ($ignored) {
-            Log::warning('set review sync: ignored publish fields', ['product_slug' => $data['product_slug'], 'keys' => $ignored]);
+            Log::warning('set review sync: ignored publish fields', ['external_id' => $data['external_id'], 'keys' => $ignored]);
         }
 
-        // external_id survives a store slug rename; the slug is only the fallback for legacy data.
-        $product = (isset($data['external_id']) ? Product::where('external_id', $data['external_id'])->first() : null)
-            ?? Product::where('slug', $data['product_slug'])->first()
-            ?? (($moved = Redirect::claimableBehind($data['product_slug'], $data['external_id'] ?? null)) ? $moved : null); // old slug of a renamed product
-
-        $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
-
-        $setReview = ($product ? SetReview::where('product_id', $product->id)->first() : null)
-            ?? SetReview::firstOrNew(['product_slug' => $product?->slug ?? $data['product_slug']]);
-        // Published in the store: a re-import changes nothing (slug and URL included), same as live products.
-        if ($setReview->exists && $setReview->is_published) {
-            Log::info('set review sync: re-import skipped, set review is published', ['set_review_id' => $setReview->id]);
-
-            return (new SetReviewResource($setReview))->additional(['frozen' => true]);
+        // external_id survives a store slug rename; the hub slug is never used to find the product.
+        $product = Product::where('external_id', $data['external_id'])->first();
+        if (! $product) {
+            return response()->json(['message' => 'Product not found in Top10EA. Send the product page first.'], 422);
         }
-        $setReview->exists || $setReview->is_published = false; // new records land unpublished; existing keep the store value
-        $setReview->fill(
-            [
-                'product_id' => $product?->id,
-                'product_slug' => $product?->slug ?? $data['product_slug'],
-                'slug' => $slug,
-                'h1' => $data['h1'] ?? null,
-                'meta_title' => $data['meta_title'] ?? null,
-                'meta_description' => $data['meta_description'] ?? null,
-                'focus_keyword' => $data['focus_keyword'] ?? null,
-                'thumbnail_url' => $data['thumbnail_url'] ?? null,
-                'content' => $data['content'] ?? null,
-            ]
-        )->save();
 
-        return new SetReviewResource($setReview);
+        $setReview = SetReview::where('external_id', $data['external_id'])->first()
+            ?? SetReview::where('product_id', $product->id)->first()
+            // legacy rows (before external_id) are matched by the slug the hub sent, or the product's own
+            ?? SetReview::whereNull('external_id')->whereNull('product_id')->whereIn('product_slug', [$data['product_slug'], $product->slug])->first();
+        if ($setReview && $setReview->external_id !== null && $setReview->external_id !== $data['external_id']) {
+            return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
+        }
+
+        // In review or published: a re-import changes nothing but the identity link (slug and URL included), same as products.
+        if ($setReview && $setReview->status !== SetReview::DRAFT) {
+            $setReview->external_id ??= $data['external_id'];
+            $setReview->isDirty() && $setReview->save();
+            Log::info('set review sync: re-import skipped, set review is not a draft', ['set_review_id' => $setReview->id, 'status' => $setReview->status]);
+
+            return (new SetReviewResource($setReview))->additional(['frozen' => true, 'skipped_locked' => [], 'ignored_fields' => $ignored]);
+        }
+
+        $setReview ??= new SetReview(['status' => SetReview::DRAFT, 'slug' => $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide')]);
+        $locked = $setReview->locked_fields ?? [];
+        $skipped = [];
+        $update = ['external_id' => $data['external_id'], 'product_id' => $product->id, 'product_slug' => $product->slug];
+
+        // Editor-owned fields: written only when present in the payload and not locked. The slug is store-owned after create.
+        foreach (['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url'] as $key) {
+            if (! array_key_exists($key, $data)) {
+                continue;
+            }
+            in_array($key, $locked, true) ? $skipped[] = $key : $update[$key] = $data[$key];
+        }
+        if ($setReview->exists && array_key_exists('slug', $data) && $data['slug'] !== $setReview->slug) {
+            $skipped[] = 'slug';
+        }
+
+        // content: the payload replaces it, except locked keys keep their stored value.
+        if (array_key_exists('content', $data)) {
+            $content = $data['content'] ?? [];
+            $stored = $setReview->content ?? [];
+            foreach ($locked as $lock) {
+                if (! str_starts_with($lock, 'content.')) {
+                    continue;
+                }
+                $k = substr($lock, 8);
+                array_key_exists($k, $content) && $skipped[] = $lock;
+                unset($content[$k]);
+                array_key_exists($k, $stored) && $content[$k] = $stored[$k];
+            }
+            $update['content'] = $content ?: null;
+        }
+
+        $setReview->fill($update)->save();
+
+        return (new SetReviewResource($setReview))->additional(['skipped_locked' => array_values(array_unique($skipped)), 'ignored_fields' => $ignored]);
     }
 }
