@@ -2,16 +2,14 @@
 
 namespace App\Filament\Resources\ProductResource\Pages;
 
+use App\Filament\Concerns\HasWorkflowActions;
 use App\Filament\Resources\ProductResource;
 use App\Models\Product;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\HtmlString;
 
 class EditProduct extends EditRecord
 {
@@ -23,47 +21,14 @@ class EditProduct extends EditRecord
     /** @var list<array> stored gallery rows whose file is not on the ea_images disk */
     private array $hiddenImages = [];
 
-    public function getSubheading(): string|Htmlable|null
-    {
-        $locked = $this->record->locked_fields ?? [];
-
-        return $locked
-            ? new HtmlString('<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'
-                .e(implode(', ', $locked)).'</strong></span>')
-            : null;
-    }
+    use HasWorkflowActions;
 
     protected function getHeaderActions(): array
     {
         $admin = fn () => (bool) auth()->user()?->is_admin;
-        $move = fn (string $name, string $label, string $to, string $color, string $icon) => Action::make($name)
-            ->label($label)->color($color)->icon($icon)
-            ->visible(fn () => $admin() && in_array($to, Product::TRANSITIONS[$this->record->status] ?? [], true))
-            ->requiresConfirmation()
-            ->action(function () use ($to, $label) {
-                try {
-                    // The gate must see what the admin sees: validate and save the form first (a validation error stops here).
-                    if ($to === Product::PUBLISHED) {
-                        $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
-                    }
-                    $this->record->transitionTo($to, auth()->user());
-                } catch (\DomainException $e) {
-                    Notification::make()->danger()->title($e->getMessage())
-                        ->body($to === Product::PUBLISHED ? 'Your changes were saved.' : null)->send();
-
-                    return;
-                }
-                $this->record->refresh();
-                Notification::make()->success()->title($label.' done')->send();
-            });
 
         return [
-            $move('submit_for_review', 'Submit for review', Product::IN_REVIEW, 'info', 'heroicon-o-paper-airplane'),
-            $move('publish', 'Publish', Product::PUBLISHED, 'success', 'heroicon-o-globe-alt'),
-            $move('back_to_draft', 'Back to draft', Product::DRAFT, 'gray', 'heroicon-o-arrow-uturn-left')
-                ->visible(fn () => $admin() && $this->record->status === Product::IN_REVIEW),
-            $move('unpublish', 'Unpublish', Product::DRAFT, 'danger', 'heroicon-o-eye-slash')
-                ->visible(fn () => $admin() && $this->record->status === Product::PUBLISHED),
+            ...$this->workflowActions(),
             Action::make('change_sku')
                 ->label('Change EA ID')->icon('heroicon-o-identification')->color('danger')
                 ->visible(fn () => $admin() && $this->record->skuLocked())
@@ -80,22 +45,7 @@ class EditProduct extends EditRecord
                     $this->fillForm();
                     Notification::make()->success()->title('EA ID changed')->send();
                 }),
-            Action::make('release')
-                ->label('Release to ea-hub')
-                ->icon('heroicon-o-lock-open')
-                ->color('warning')
-                ->visible(fn () => ! empty($this->record->locked_fields))
-                ->requiresConfirmation()
-                ->modalDescription('The selected fields will be overwritten by ea-hub on its next publish.')
-                ->form([
-                    CheckboxList::make('keys')->label('Locked fields to release')->required()
-                        ->options(fn () => collect($this->record->locked_fields ?? [])->mapWithKeys(fn ($k) => [$k => $k])->all()),
-                ])
-                ->action(function (array $data) {
-                    $left = array_values(array_diff($this->record->locked_fields ?? [], $data['keys']));
-                    $this->record->update(['locked_fields' => $left ?: null]);
-                    $this->record->refresh();
-                }),
+            $this->releaseAction(),
         ];
     }
 
