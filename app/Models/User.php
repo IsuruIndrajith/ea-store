@@ -15,7 +15,7 @@ class User extends Authenticatable implements FilamentUser
 {
     public function canAccessPanel(Panel $panel): bool
     {
-        return true; // or restrict by email/role later
+        return (bool) $this->is_admin;
     }
 
     /** @use HasFactory<UserFactory> */
