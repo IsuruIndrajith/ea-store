@@ -222,7 +222,7 @@ class EditProduct extends EditRecord
         $ext['images'] = $images;
         if ($this->hiddenImages) {
             $ext['images'] = $galleryChanged
-                ? [...$images, ...$this->hiddenImages]
+                ? [...$images, ...array_filter($this->hiddenImages, fn ($h) => ! in_array($h['url'] ?? '', array_column($images, 'url'), true))]
                 : $stored['images'];
         }
         $data['extended'] = $ext;
