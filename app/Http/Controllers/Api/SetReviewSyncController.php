@@ -36,7 +36,7 @@ class SetReviewSyncController extends Controller
         // external_id survives a store slug rename; the slug is only the fallback for legacy data.
         $product = (isset($data['external_id']) ? Product::where('external_id', $data['external_id'])->first() : null)
             ?? Product::where('slug', $data['product_slug'])->first()
-            ?? Redirect::productBehind($data['product_slug']); // old slug of a renamed product
+            ?? (($moved = Redirect::claimableBehind($data['product_slug'], $data['external_id'] ?? null)) ? $moved : null); // old slug of a renamed product
 
         $slug = $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide');
 
