@@ -316,6 +316,41 @@ class ContentDraftTest extends TestCase
         $this->assertSame('discarded', ContentDraft::first()->status);
     }
 
+    public function test_untouched_product_draft_publishes_all_regenerated_text_and_flags_nothing(): void
+    {
+        $this->admin();
+        $p = $this->live(['short_description' => 'LIVE SHORT', 'extended' => [
+            'description_md' => 'LIVE BODY', 'short_description' => 'LIVE SHORT', 'faqs' => [['q' => 'old', 'a' => 'old']], 'telegram_support_line' => 'LIVE TG',
+        ]]);
+        $this->psync(['extended' => [
+            'description_md' => 'GEN BODY', 'short_description' => 'GEN SHORT', 'faqs' => [['q' => 'new', 'a' => 'new']], 'telegram_support_line' => 'GEN TG',
+        ]])->assertOk();
+
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->callAction('publish_draft');
+
+        $f = $p->fresh();
+        $this->assertSame(['GEN SHORT', 'GEN SHORT', [['q' => 'new', 'a' => 'new']], 'GEN TG', 'GEN BODY'],
+            [$f->short_description, $f->extended['short_description'], $f->extended['faqs'], $f->extended['telegram_support_line'], $f->extended['description_md']]);
+        $this->assertSame([], ContentDraft::first()->edited_fields);
+    }
+
+    public function test_locked_field_shows_live_value_flagged_and_a_draft_edit_still_applies(): void
+    {
+        $this->admin();
+        $p = $this->live(['locked_fields' => ['meta_description']]);
+        $this->psync()->assertOk();
+        $d = ContentDraft::first();
+        $this->assertSame('Live desc', $d->data['meta_description']);
+        $this->assertSame(['meta_description'], $d->regenerated_fields);
+        $this->assertSame('Gen title', $d->data['meta_title']);
+
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertFormSet(['meta_description' => 'Live desc'])->call('save');
+        $this->assertSame([], $d->fresh()->edited_fields);
+
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->fillForm(['meta_description' => 'Mine'])->call('save')->callAction('publish_draft');
+        $this->assertSame(['Gen title', 'Mine'], [$p->fresh()->meta_title, $p->fresh()->meta_description]);
+    }
+
     public function test_migration_down_and_up_work(): void
     {
         $path = 'database/migrations/2026_12_08_100000_create_content_drafts_table.php';

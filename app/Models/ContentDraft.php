@@ -63,8 +63,25 @@ class ContentDraft extends Model
         foreach ((array) ($p[$col] ?? []) as $k => $v) {
             $k !== 'images' && $out["$col.$k"] = $v;
         }
+        // The live form prefers the top-level column over extended.short_description: keep both in step.
+        if ($m instanceof Product && ! array_key_exists('short_description', $out) && array_key_exists('extended.short_description', $out)) {
+            $out['short_description'] = $out['extended.short_description'];
+        }
 
         return $out;
+    }
+
+    private static function liveValue(Model $m, string $k): mixed
+    {
+        $col = self::jsonColumn($m);
+
+        return $k === 'slug_suggestion' ? $m->slug : (str_starts_with($k, "$col.") ? ($m->{$col}[substr($k, strlen($col) + 1)] ?? null) : $m->{$k});
+    }
+
+    /** Locked on the live row (an editor changed it there): ea-hub text never replaces it without an explicit edit in the draft. */
+    private static function isLocked(Model $m, string $k): bool
+    {
+        return in_array($k === 'extended.short_description' ? 'short_description' : $k, $m->locked_fields ?? [], true);
     }
 
     /** Store (or merge into) the pending draft. Edited fields keep the editor's value and are flagged when newer text arrives. */
@@ -80,6 +97,10 @@ class ContentDraft extends Model
             foreach ($gen as $k => $v) {
                 if (in_array($k, $edited, true)) {
                     $v !== ($d->generated[$k] ?? null) && $regen[] = $k;
+                } elseif (self::isLocked($m, $k)) {
+                    // What the draft shows is what goes live: the live value stays, the new text is flagged.
+                    $data[$k] = self::liveValue($m, $k);
+                    $v !== $data[$k] && $regen[] = $k;
                 } else {
                     $data[$k] = $v;
                 }
@@ -141,12 +162,8 @@ class ContentDraft extends Model
             $data["$col.$k"] = $v;
         }
         $norm = fn ($v) => json_encode(in_array($v, [null, '', []], true) ? '' : $v);
-        $base = function (string $k) use ($live, $col) {
-            if (array_key_exists($k, $this->generated ?? [])) {
-                return $this->generated[$k];
-            }
-
-            return $k === 'slug_suggestion' ? $live->slug : (str_starts_with($k, "$col.") ? ($live->{$col}[substr($k, strlen($col) + 1)] ?? null) : $live->{$k});
+        $base = function (string $k) use ($live) {
+            return ! self::isLocked($live, $k) && array_key_exists($k, $this->generated ?? []) ? $this->generated[$k] : self::liveValue($live, $k);
         };
         $changed = array_keys(array_filter($data, fn ($v, $k) => $norm($v) !== $norm($old[$k] ?? null), ARRAY_FILTER_USE_BOTH));
         $this->update([

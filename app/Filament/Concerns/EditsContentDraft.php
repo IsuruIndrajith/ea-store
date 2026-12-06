@@ -26,6 +26,12 @@ trait EditsContentDraft
         $this->fillForm();
     }
 
+    /** Every Livewire request: Livewire restores the live row, the form must keep working on the draft copy. */
+    public function hydrate(): void
+    {
+        $this->draft && $this->record = $this->draft->shadow();
+    }
+
     public function getTitle(): string|Htmlable
     {
         return 'Edit regenerated draft';
