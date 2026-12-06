@@ -90,6 +90,7 @@ class ContentDraft extends Model
         $gen = self::extract($m, $payload);
 
         return DB::transaction(function () use ($m, $externalId, $gen) {
+            $m->newQuery()->whereKey($m->getKey())->lockForUpdate()->first(); // serialises concurrent syncs: one pending draft per row
             $d = self::pendingFor($m) ?? new self(['draftable_type' => $m->getMorphClass(), 'draftable_id' => $m->getKey(), 'status' => self::PENDING, 'data' => [], 'edited_fields' => [], 'regenerated_fields' => []]);
             $edited = $d->edited_fields ?? [];
             $data = $d->data ?? [];
@@ -124,12 +125,11 @@ class ContentDraft extends Model
     private function fillFromData(Model $m, bool $respectLocks): void
     {
         $col = self::jsonColumn($m);
-        $locked = $respectLocks ? ($m->locked_fields ?? []) : [];
         $edited = $this->edited_fields ?? [];
         $upd = [];
         $json = $m->{$col} ?? [];
         foreach ($this->data ?? [] as $k => $v) {
-            if ($k === 'slug_suggestion' || (in_array($k, $locked, true) && ! in_array($k, $edited, true))) {
+            if ($k === 'slug_suggestion' || ($respectLocks && self::isLocked($m, $k) && ! in_array($k, $edited, true))) {
                 continue;
             }
             str_starts_with($k, "$col.") ? $json[substr($k, strlen($col) + 1)] = $v : $upd[$k] = $v;

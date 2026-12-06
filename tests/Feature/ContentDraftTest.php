@@ -351,6 +351,47 @@ class ContentDraftTest extends TestCase
         $this->assertSame(['Gen title', 'Mine'], [$p->fresh()->meta_title, $p->fresh()->meta_description]);
     }
 
+    public function test_set_review_slug_is_disabled_in_the_draft_once_live(): void
+    {
+        $this->admin();
+        $r = $this->review(['published_at' => now()]);
+        $this->rsync()->assertOk();
+        Livewire::test(EditSetReviewDraft::class, ['record' => $r->getRouteKey()])->assertFormFieldIsDisabled('slug');
+    }
+
+    public function test_product_draft_form_has_no_editable_field_that_publish_would_drop(): void
+    {
+        $this->admin();
+        $p = $this->live();
+        $this->psync()->assertOk();
+        $names = collect(Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->instance()->getForm('form')->getFlatFields())->keys();
+        $allowed = ['slug', 'sku', 'meta_title', 'meta_description', 'robots', 'og_image', 'short_description', 'description_md', 'thumbnail_file', 'gallery_images', 'currency_pair_ids'];
+        $stray = $names->reject(fn ($n) => in_array($n, $allowed, true) || str_starts_with($n, 'ea_cat_groups') || str_starts_with($n, 'gallery_images'));
+        $this->assertSame([], $stray->values()->all());
+    }
+
+    public function test_locked_extended_short_description_is_respected_on_publish(): void
+    {
+        $this->admin();
+        $p = $this->live(['locked_fields' => ['short_description'], 'extended' => ['short_description' => 'LIVE SHORT', 'description_md' => 'B']]);
+        $d = ContentDraft::create(['draftable_type' => $p->getMorphClass(), 'draftable_id' => $p->id, 'status' => 'pending', 'generated' => [], 'edited_fields' => [], 'data' => ['extended.short_description' => 'GEN SHORT']]);
+        $d->publish();
+        $this->assertSame('LIVE SHORT', $p->fresh()->extended['short_description']);
+    }
+
+    public function test_a_non_admin_calling_publish_or_discard_directly_is_refused(): void
+    {
+        $this->admin();
+        $p = $this->live();
+        $this->psync()->assertOk();
+        $t = Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()]);
+        $this->admin(false);
+        $t->assertActionHidden('publish_draft')->call('mountAction', 'publish_draft')->call('callMountedAction');
+        $t->assertActionHidden('discard_draft')->call('mountAction', 'discard_draft')->call('callMountedAction');
+        $this->assertSame('pending', ContentDraft::first()->status);
+        $this->assertSame('Live title', $p->fresh()->meta_title);
+    }
+
     public function test_migration_down_and_up_work(): void
     {
         $path = 'database/migrations/2026_12_08_100000_create_content_drafts_table.php';

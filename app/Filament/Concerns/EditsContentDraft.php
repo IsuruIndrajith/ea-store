@@ -8,6 +8,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 
 /**
  * For a subclass of an Edit page: the same form, filled from the pending draft (live row + draft data), saving into the draft.
@@ -15,6 +16,7 @@ use Illuminate\Support\HtmlString;
  */
 trait EditsContentDraft
 {
+    #[Locked]
     public ?ContentDraft $draft = null;
 
     public function mount(int|string $record): void
@@ -54,6 +56,7 @@ trait EditsContentDraft
                 ->visible($admin)->requiresConfirmation()
                 ->modalDescription('The draft replaces the live page content. Locked fields you did not edit here are skipped.')
                 ->action(function () {
+                    abort_unless(auth()->user()?->is_admin, 403);
                     $this->save(false, false);
                     $this->draft->refresh();
                     try {
@@ -69,6 +72,7 @@ trait EditsContentDraft
             Action::make('discard_draft')->label('Discard draft')->color('danger')->icon('heroicon-o-trash')
                 ->visible($admin)->requiresConfirmation()->modalDescription('The live page stays as it is.')
                 ->action(function () {
+                    abort_unless(auth()->user()?->is_admin, 403);
                     $this->draft->discard();
                     Notification::make()->success()->title('Draft discarded')->send();
                     $this->redirect($this->getResource()::getUrl('edit', ['record' => $this->draft->draftable]));
