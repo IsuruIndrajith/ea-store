@@ -91,15 +91,22 @@ class ContentDraft extends Model
         });
     }
 
-    /** Merge data into the live row (locked fields skipped unless the editor edited them in the draft), run the gate, save, mark published. */
-    public function publish(): void
+    /** Top-level columns the draft form may carry (slug travels as slug_suggestion). Everything else is dropped. */
+    private function editableColumns(Model $m): array
     {
-        $live = $this->draftable;
-        $col = self::jsonColumn($live);
-        $locked = $live->locked_fields ?? [];
+        return $m instanceof Product
+            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'thumbnail_url', 'og_image', 'robots']
+            : ['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url', 'og_image', 'robots'];
+    }
+
+    /** Fill $m from the draft data. Locks only apply to the real publish (the draft itself is the editor's working copy). */
+    private function fillFromData(Model $m, bool $respectLocks): void
+    {
+        $col = self::jsonColumn($m);
+        $locked = $respectLocks ? ($m->locked_fields ?? []) : [];
         $edited = $this->edited_fields ?? [];
         $upd = [];
-        $json = $live->{$col} ?? [];
+        $json = $m->{$col} ?? [];
         foreach ($this->data ?? [] as $k => $v) {
             if ($k === 'slug_suggestion' || (in_array($k, $locked, true) && ! in_array($k, $edited, true))) {
                 continue;
@@ -107,16 +114,63 @@ class ContentDraft extends Model
             str_starts_with($k, "$col.") ? $json[substr($k, strlen($col) + 1)] = $v : $upd[$k] = $v;
         }
         $upd[$col] = $json ?: null;
+        $m->forceFill($upd);
+    }
+
+    /** Unsaved copy of the live row with the draft applied: what the edit-draft form shows. */
+    public function shadow(): Model
+    {
+        $m = clone $this->draftable;
+        $this->fillFromData($m, false);
+        $m->slug = $this->data['slug_suggestion'] ?? $m->slug;
+
+        return $m;
+    }
+
+    /** Store the live edit form's output (page-level $data after packing) into the draft; track edited and regenerated fields. */
+    public function saveFromForm(array $form): void
+    {
+        $live = $this->draftable;
+        $col = self::jsonColumn($live);
+        $old = $data = $this->data ?? [];
+        foreach ($this->editableColumns($live) as $k) {
+            array_key_exists($k, $form) && $data[$k] = $form[$k];
+        }
+        array_key_exists('slug', $form) && $data['slug_suggestion'] = $form['slug'];
+        foreach ((array) ($form[$col] ?? []) as $k => $v) {
+            $data["$col.$k"] = $v;
+        }
+        $norm = fn ($v) => json_encode(in_array($v, [null, '', []], true) ? '' : $v);
+        $base = function (string $k) use ($live, $col) {
+            if (array_key_exists($k, $this->generated ?? [])) {
+                return $this->generated[$k];
+            }
+
+            return $k === 'slug_suggestion' ? $live->slug : (str_starts_with($k, "$col.") ? ($live->{$col}[substr($k, strlen($col) + 1)] ?? null) : $live->{$k});
+        };
+        $changed = array_keys(array_filter($data, fn ($v, $k) => $norm($v) !== $norm($old[$k] ?? null), ARRAY_FILTER_USE_BOTH));
+        $this->update([
+            'data' => $data,
+            'edited_fields' => array_keys(array_filter($data, fn ($v, $k) => $norm($v) !== $norm($base($k)), ARRAY_FILTER_USE_BOTH)),
+            'regenerated_fields' => array_values(array_diff($this->regenerated_fields ?? [], $changed)),
+        ]);
+    }
+
+    /** Merge data into the live row (locked fields skipped unless the editor edited them in the draft), run the gate, save, mark published. */
+    public function publish(): void
+    {
+        $live = $this->draftable;
+        $edited = $this->edited_fields ?? [];
+        $this->fillFromData($live, true);
 
         $slug = $this->data['slug_suggestion'] ?? null;
         if ($slug && $slug !== $live->slug && in_array('slug_suggestion', $edited, true) && ($live instanceof Product || $live->published_at === null)) {
             if (! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug) || $live::where('slug', $slug)->whereKeyNot($live->id)->exists()) {
                 throw new \DomainException("The suggested slug \"$slug\" is invalid or already used.");
             }
-            $upd['slug'] = $slug;
+            $live->slug = $slug;
         }
 
-        $live->fill($upd);
         if ($missing = $live->missingForPublish()) {
             throw new \DomainException('Cannot publish draft. Missing: '.implode(', ', $missing).'.');
         }

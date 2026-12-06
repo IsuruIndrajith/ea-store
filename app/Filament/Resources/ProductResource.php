@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\ContentDraftPage;
 use App\Filament\Resources\ProductResource\Pages;
 use App\Models\ContentDraft;
 use App\Models\CurrencyPair;
@@ -74,7 +75,7 @@ class ProductResource extends Resource
         $sections = [];
         foreach (self::taxonomyGroups() as $key => [$label, $options]) {
             $sections[] = Section::make($label)->schema([
-                CheckboxList::make("ea_cat_groups.$key")->hiddenLabel()->options($options)->columns(3),
+                CheckboxList::make("ea_cat_groups.$key")->hiddenLabel()->options($options)->columns(3)->disabled(fn ($livewire) => $livewire instanceof ContentDraftPage),
             ]);
         }
 
@@ -83,7 +84,7 @@ class ProductResource extends Resource
             ->schema([
                 ...$sections,
                 Section::make('Currency pairs')->schema([
-                    CheckboxList::make('currency_pair_ids')->hiddenLabel()->options(self::pairOptions())->columns(4)
+                    CheckboxList::make('currency_pair_ids')->hiddenLabel()->options(self::pairOptions())->columns(4)->disabled(fn ($livewire) => $livewire instanceof ContentDraftPage)
                         ->helperText('Changing categories or pairs locks them, so ea-hub will not overwrite them until you release them.'),
                 ]),
             ]);
@@ -113,7 +114,7 @@ class ProductResource extends Resource
                                 .'. Lowercase letters, numbers and hyphens. Editing locks it against ea-hub overwrites.'),
                         TextInput::make('sku')->label('EA ID (SKU)')->maxLength(32)
                             ->rule(fn (?Product $record) => Product::skuRule($record?->id))
-                            ->disabled(fn (?Product $record) => (bool) $record?->skuLocked())
+                            ->disabled(fn (?Product $record, $livewire) => (bool) $record?->skuLocked() || $livewire instanceof ContentDraftPage)
                             ->dehydrated(fn (?Product $record) => ! $record?->skuLocked())
                             ->hint(fn (?Product $record) => $record?->skuLocked() ? 'Locked: this EA has been published.' : null)
                             ->placeholder(Product::formatSku(1))

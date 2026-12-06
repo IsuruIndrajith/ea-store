@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Models\ContentDraft;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 
@@ -55,6 +56,13 @@ trait HasPublishWorkflow
 
     protected static function bootHasPublishWorkflow(): void
     {
+        // A row that leaves published makes its pending regenerated draft stale: discard it.
+        static::updated(function ($m) { // returns nothing: a false return would cancel the other updated listeners
+            if ($m->wasChanged('status') && $m->getOriginal('status') === self::PUBLISHED) {
+                ContentDraft::pendingFor($m)?->discard();
+            }
+        });
+
         static::saving(function ($m) {
             // The flag is derived from status. On an existing row a direct flag write is ignored (status is the
             // single source, changed only by transitionTo). A new row without a status keeps the legacy mapping for factories.

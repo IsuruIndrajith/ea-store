@@ -164,7 +164,7 @@ class ContentDraftTest extends TestCase
         $p = $this->live();
         $this->psync()->assertOk();
         Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])
-            ->fillForm(['slug_suggestion' => 'cd-ea-v2'])->call('save')->callAction('publish_draft');
+            ->fillForm(['slug' => 'cd-ea-v2'])->call('save')->callAction('publish_draft');
 
         $this->assertSame('cd-ea-v2', $p->fresh()->slug);
         $this->assertNotNull(Redirect::where('from_path', '/product/cd-ea')->first());
@@ -273,6 +273,47 @@ class ContentDraftTest extends TestCase
         $r = $this->review();
         Livewire::test(EditProduct::class, ['record' => $r->product_id])
             ->assertSee('Open the set review editor');
+    }
+
+    public function test_draft_form_is_the_live_form_with_all_sections_images_and_protected_fields_untouched(): void
+    {
+        $this->admin();
+        $r = $this->review();
+        $r->update(['thumbnail_url' => '/images/eas/cd-ea/set-review/t.jpg']);
+        $this->rsync(['content' => ['final_verdict' => 'GEN V', 'risk_disclaimer' => 'Risk.', 'review_methodology' => 'GEN HOW', 'specs_table' => [['parameter' => 'P', 'value' => 'V']]]])->assertOk();
+        Livewire::test(EditSetReviewDraft::class, ['record' => $r->getRouteKey()])
+            ->assertFormSet(['review_methodology' => 'GEN HOW'])
+            ->fillForm(['product_page_cta' => 'Draft CTA', 'review_methodology' => 'My how'])->call('save');
+        $d = ContentDraft::first();
+        $this->assertSame('Draft CTA', $d->data['content.product_page_cta']);
+        $this->assertContains('content.review_methodology', $d->edited_fields);
+        $this->assertNotContains('content.final_verdict', $d->edited_fields);
+        $this->assertSame('LIVE V', $r->fresh()->content['final_verdict']);
+
+        $p = Product::first();
+        $this->psync()->assertOk();
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])
+            ->assertFormFieldIsDisabled('sku')
+            ->fillForm(['sku' => 'T10EA-0555'])->call('save');
+        ContentDraft::pendingFor($p)->saveFromForm(['thumbnail_url' => '/images/eas/cd-ea/new.jpg']);
+        $pd = ContentDraft::pendingFor($p);
+        $this->assertArrayNotHasKey('sku', $pd->data);
+        $this->assertSame('/images/eas/cd-ea/new.jpg', $pd->data['thumbnail_url']);
+        $this->assertSame(['thumbnail_url'], $pd->edited_fields);
+        $this->assertSame('T10EA-0001', $p->fresh()->sku);
+        $this->assertNull($p->fresh()->thumbnail_url);
+        $pd->publish();
+        $this->assertSame('/images/eas/cd-ea/new.jpg', $p->fresh()->thumbnail_url);
+    }
+
+    public function test_pending_draft_is_discarded_when_the_live_row_leaves_published(): void
+    {
+        $p = $this->live();
+        $this->psync()->assertOk();
+        $this->assertNotNull(ContentDraft::pendingFor($p));
+        $p->transitionTo('draft', $this->admin());
+        $this->assertNull(ContentDraft::pendingFor($p));
+        $this->assertSame('discarded', ContentDraft::first()->status);
     }
 
     public function test_migration_down_and_up_work(): void
