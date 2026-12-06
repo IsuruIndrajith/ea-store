@@ -129,7 +129,7 @@ class ProductSyncController extends Controller
         $data = $this->localizeImages($data, $p);
         $draft = ContentDraft::receive($p, $data['external_id'] ?? null, $data);
 
-        return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'product_id' => $p->id, 'ignored_fields' => $ignored]);
+        return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'data' => ['id' => $p->id], 'ignored_fields' => $ignored]);
     }
 
     /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */

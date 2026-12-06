@@ -56,7 +56,7 @@ class SetReviewSyncController extends Controller
             $setReview->isDirty() && $setReview->save();
             $draft = ContentDraft::receive($setReview, $data['external_id'], $data);
 
-            return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'set_review_id' => $setReview->id, 'ignored_fields' => $ignored]);
+            return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'data' => ['id' => $setReview->id], 'ignored_fields' => $ignored]);
         }
 
         $setReview ??= new SetReview(['status' => SetReview::DRAFT, 'slug' => $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide')]);
