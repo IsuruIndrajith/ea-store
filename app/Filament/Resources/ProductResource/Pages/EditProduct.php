@@ -71,7 +71,6 @@ class EditProduct extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $ext = $data['extended'] ?? [];
-        $sr = $data['set_review_data'] ?? [];
 
         // Categories and pairs tab
         $have = $this->record->eaCategories()->pluck('ea_categories.id')->all();
@@ -114,11 +113,6 @@ class EditProduct extends EditRecord
             })
             ->values()
             ->all();
-
-        // Set Review tab
-        $data['sr_seo_introduction'] = is_string($sr['seo_introduction'] ?? null) ? $sr['seo_introduction'] : '';
-        $data['sr_customization_guidance'] = is_string($sr['customization_guidance'] ?? null) ? $sr['customization_guidance'] : '';
-        $data['sr_final_verdict'] = is_string($sr['final_verdict'] ?? null) ? $sr['final_verdict'] : '';
 
         return $data;
     }
@@ -225,22 +219,8 @@ class EditProduct extends EditRecord
         }
         $data['extended'] = $ext;
 
-        // ── Set Review ───────────────────────────────────────────────────────
-        $sr = $this->record->set_review_data ?? [];
-        if (isset($data['sr_seo_introduction'])) {
-            $sr['seo_introduction'] = $data['sr_seo_introduction'];
-        }
-        if (isset($data['sr_customization_guidance'])) {
-            $sr['customization_guidance'] = $data['sr_customization_guidance'];
-        }
-        if (isset($data['sr_final_verdict'])) {
-            $sr['final_verdict'] = $data['sr_final_verdict'];
-        }
-        $data['set_review_data'] = $sr ?: null;
-
         // Remove virtual fields — not real columns (short_description IS a real column, keep it)
-        unset($data['description_md'], $data['thumbnail_file'], $data['gallery_images'],
-            $data['sr_seo_introduction'], $data['sr_customization_guidance'], $data['sr_final_verdict']);
+        unset($data['description_md'], $data['thumbnail_file'], $data['gallery_images']);
 
         return $data;
     }

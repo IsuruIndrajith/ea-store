@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\SetReview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,10 +77,10 @@ class SetReviewContractTest extends TestCase
         $p = $this->product('live-ea');
         SetReview::create(['product_id' => $p->id, 'product_slug' => 'live-ea', 'slug' => 'live-settings', 'status' => 'published', 'h1' => 'Old', 'content' => ['a' => 1]]);
         $before = SetReview::first()->toArray();
-        Log::shouldReceive('info')->once()->with('set review sync: re-import skipped, set review is not a draft', \Mockery::type('array'));
 
         $this->sync(['product_slug' => 'live-ea', 'external_id' => 'ea-hub:ea:1', 'slug' => 'new-slug', 'h1' => 'New', 'meta_title' => 'T2', 'content' => ['a' => 2]])
-            ->assertSuccessful()->assertJsonPath('frozen', true);
+            ->assertOk()->assertJsonPath('pending_draft', true);
+        $this->assertSame('New', ContentDraft::pendingFor(SetReview::first())->data['h1']);
 
         $after = SetReview::first()->toArray();
         $this->assertSame('ea-hub:ea:1', $after['external_id']); // the only change: the identity link is claimed

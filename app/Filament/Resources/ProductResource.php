@@ -3,13 +3,16 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ProductResource\Pages;
+use App\Models\ContentDraft;
 use App\Models\CurrencyPair;
 use App\Models\EaCategory;
 use App\Models\Product;
+use App\Models\SetReview;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -25,6 +28,7 @@ use Filament\Tables;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
 
 class ProductResource extends Resource
 {
@@ -210,21 +214,14 @@ class ProductResource extends Resource
                 Tabs\Tab::make('Set Review')
                     ->icon('heroicon-o-clipboard-document-list')
                     ->schema([
-                        MarkdownEditor::make('sr_seo_introduction')
-                            ->label('Introduction')
-                            ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
-                            ->columnSpanFull(),
-                        MarkdownEditor::make('sr_customization_guidance')
-                            ->label('Customization Guidance')
-                            ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
-                            ->columnSpanFull(),
-                        MarkdownEditor::make('sr_final_verdict')
-                            ->label('Final Verdict')
-                            ->fileAttachmentsDisk('ea_images')
-                            ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/set-review')
-                            ->columnSpanFull(),
+                        Placeholder::make('set_review_link')->label('Set review')
+                            ->content(function (?Product $record) {
+                                $sr = $record ? SetReview::where('product_id', $record->id)->first() : null;
+
+                                return $sr
+                                    ? new HtmlString('<a class="underline text-primary-600" href="'.e(SetReviewResource::getUrl('edit', ['record' => $sr])).'">Open the set review editor</a>')
+                                    : 'No set review yet. Send it from ea-hub.';
+                            }),
                     ]),
 
             ])->columnSpanFull(),
@@ -245,18 +242,20 @@ class ProductResource extends Resource
                 TextColumn::make('platform')->badge(),
                 TextColumn::make('version')->color('gray')->size('sm'),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state) => match ($state) {
-                        Product::IN_REVIEW => 'warning',
-                        Product::PUBLISHED => 'success',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (string $state) => str($state)->replace('_', ' ')->headline()->toString()),
+                    ->color(fn (string $state) => $state === Product::PUBLISHED ? 'success' : 'gray')
+                    // in_review is legacy: shown and treated as Draft
+                    ->formatStateUsing(fn (string $state) => $state === Product::PUBLISHED ? 'Published' : 'Draft'),
+                TextColumn::make('pending_draft')->label('Regenerated')->badge()->color('warning')
+                    ->state(fn ($record) => ContentDraft::pendingFor($record) ? 'New draft pending' : null),
             ])
             ->defaultSort('name')
             ->filters([
-                Tables\Filters\SelectFilter::make('status')->options([
-                    Product::DRAFT => 'Draft', Product::IN_REVIEW => 'In review', Product::PUBLISHED => 'Published',
-                ]),
+                Tables\Filters\SelectFilter::make('status')->options([Product::DRAFT => 'Draft', Product::PUBLISHED => 'Published'])
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        Product::DRAFT => $query->whereIn('status', [Product::DRAFT, Product::IN_REVIEW]),
+                        Product::PUBLISHED => $query->where('status', Product::PUBLISHED),
+                        default => $query,
+                    }),
             ])
             ->actions([
                 Tables\Actions\EditAction::make()->label('Edit content'),
@@ -268,6 +267,7 @@ class ProductResource extends Resource
         return [
             'index' => Pages\ListProducts::route('/'),
             'edit' => Pages\EditProduct::route('/{record}/edit'),
+            'draft' => Pages\EditProductDraft::route('/{record}/draft'),
         ];
     }
 }

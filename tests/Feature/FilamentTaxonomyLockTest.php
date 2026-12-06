@@ -142,18 +142,6 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertSame(0, $p->eaCategories()->count());
     }
 
-    public function test_set_review_data_is_saved_as_before_and_never_locked(): void
-    {
-        $this->login();
-        $p = $this->product(['set_review_data' => ['final_verdict' => 'Verdict']]);
-
-        $this->page($p)->set('data.sr_final_verdict', 'New verdict')->call('save');
-
-        $p->refresh();
-        $this->assertSame('New verdict', $p->set_review_data['final_verdict']);
-        $this->assertNull($p->locked_fields);
-    }
-
     public function test_ac4_release_then_sync_overwrites(): void
     {
         $this->login();

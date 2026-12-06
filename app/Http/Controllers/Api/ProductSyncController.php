@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
+use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\Redirect;
 use App\Models\SetReview;
@@ -73,8 +74,9 @@ class ProductSyncController extends Controller
                 'suggested_slug' => $suggested,
             ], 422);
         }
-        if ($match && $match->status !== Product::DRAFT) {
-            return $this->frozen($match, $data, $ignored);
+        // Published: the live row is never touched; the new content waits as a pending draft. In review counts as draft.
+        if ($match && $match->status === Product::PUBLISHED) {
+            return $this->pendingDraft($match, $data, $ignored);
         }
 
         $data = $this->localizeImages($data, $match);
@@ -115,17 +117,19 @@ class ProductSyncController extends Controller
         return $bySlug;
     }
 
-    /** In review or published: a re-import changes nothing but the identity link, and is logged. */
-    private function frozen(Product $p, array $data, array $ignored): ProductResource
+    /** Published product: only the identity link changes on the live row; content goes to the pending draft. */
+    private function pendingDraft(Product $p, array $data, array $ignored): JsonResponse
     {
         if ($p->external_id === null && ($data['external_id'] ?? null) !== null) {
             $p->update(['external_id' => $data['external_id']]);
         }
         $this->attachOrphanSetReview($p, $data['slug']);
-        Log::info('product sync: re-import skipped, product is not a draft', ['product_id' => $p->id, 'status' => $p->status]);
+        // Images are never taken into a draft; markdown images inside the text are still copied locally.
+        unset($data['thumbnail_url'], $data['extended']['images'], $data['set_review_data']);
+        $data = $this->localizeImages($data, $p);
+        $draft = ContentDraft::receive($p, $data['external_id'] ?? null, $data);
 
-        return (new ProductResource($p->load('categories', 'eaCategories', 'currencyPairs')))
-            ->additional(['skipped_locked' => [], 'created_inactive' => [], 'ignored_fields' => $ignored, 'frozen' => true]);
+        return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'product_id' => $p->id, 'ignored_fields' => $ignored]);
     }
 
     /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */

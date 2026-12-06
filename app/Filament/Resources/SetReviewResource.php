@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\SetReviewResource\Pages;
+use App\Models\ContentDraft;
 use App\Models\SetReview;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
@@ -179,6 +180,17 @@ class SetReviewResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
+                Tabs\Tab::make('Extra sections')
+                    ->icon('heroicon-o-table-cells')
+                    ->schema([
+                        Textarea::make('specs_table')->label('Specs table')->rows(8)->helperText('JSON list of rows, e.g. [{"parameter":"Platform","value":"MT5"}].')->columnSpanFull(),
+                        Textarea::make('requirements_table')->label('Requirements table')->rows(8)->helperText('JSON list of rows.')->columnSpanFull(),
+                        Textarea::make('set_comparison_table')->label('Set comparison table')->rows(8)->helperText('JSON list of rows.')->columnSpanFull(),
+                        Textarea::make('detailed_parameter_analysis')->label('Detailed parameter analysis')->rows(8)->helperText('Text or JSON, kept as sent by ea-hub.')->columnSpanFull(),
+                        Textarea::make('product_page_cta')->label('Product page call to action')->rows(3)->columnSpanFull(),
+                        Textarea::make('review_methodology')->label('Review methodology')->rows(4)->columnSpanFull(),
+                    ]),
+
                 Tabs\Tab::make('FAQs')
                     ->icon('heroicon-o-chat-bubble-left-right')
                     ->schema([
@@ -231,18 +243,20 @@ class SetReviewResource extends Resource
                 TextColumn::make('slug')->label('URL slug')->color('primary')->size('sm')
                     ->formatStateUsing(fn ($state) => '/setting-reviews/'.$state),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state) => match ($state) {
-                        SetReview::IN_REVIEW => 'warning',
-                        SetReview::PUBLISHED => 'success',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (string $state) => str($state)->replace('_', ' ')->headline()->toString()),
+                    ->color(fn (string $state) => $state === SetReview::PUBLISHED ? 'success' : 'gray')
+                    // in_review is legacy: shown and treated as Draft
+                    ->formatStateUsing(fn (string $state) => $state === SetReview::PUBLISHED ? 'Published' : 'Draft'),
+                TextColumn::make('pending_draft')->label('Regenerated')->badge()->color('warning')
+                    ->state(fn ($record) => ContentDraft::pendingFor($record) ? 'New draft pending' : null),
             ])
             ->defaultSort('updated_at', 'desc')
             ->filters([
-                Tables\Filters\SelectFilter::make('status')->options([
-                    SetReview::DRAFT => 'Draft', SetReview::IN_REVIEW => 'In review', SetReview::PUBLISHED => 'Published',
-                ]),
+                Tables\Filters\SelectFilter::make('status')->options([SetReview::DRAFT => 'Draft', SetReview::PUBLISHED => 'Published'])
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        SetReview::DRAFT => $query->whereIn('status', [SetReview::DRAFT, SetReview::IN_REVIEW]),
+                        SetReview::PUBLISHED => $query->where('status', SetReview::PUBLISHED),
+                        default => $query,
+                    }),
             ])
             ->actions([
                 Tables\Actions\EditAction::make()->label('Edit'),
@@ -254,6 +268,7 @@ class SetReviewResource extends Resource
         return [
             'index' => Pages\ListSetReviews::route('/'),
             'edit' => Pages\EditSetReview::route('/{record}/edit'),
+            'draft' => Pages\EditSetReviewDraft::route('/{record}/draft'),
         ];
     }
 }

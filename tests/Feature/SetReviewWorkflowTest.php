@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\SetReviewResource\Pages\EditSetReview;
 use App\Filament\Resources\SetReviewResource\Pages\ListSetReviews;
+use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\SetReview;
 use App\Models\User;
@@ -13,7 +14,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Set review draft workflow. Data: rows created in each test (seeded, not production data). */
@@ -123,22 +123,19 @@ class SetReviewWorkflowTest extends TestCase
     {
         $r = $this->review();
         $admin = $this->user();
-        $r->transitionTo('in_review', $admin);
-        $r->transitionTo('draft', $admin);
-        $r->transitionTo('in_review', $admin);
         $r->transitionTo('published', $admin);
         $this->assertTrue($r->fresh()->is_published);
         $r->transitionTo('draft', $admin);
         $this->assertFalse($r->fresh()->is_published);
 
         try {
-            $r->transitionTo('published', $admin);
-            $this->fail('draft to published must throw');
+            $r->transitionTo('in_review', $admin);
+            $this->fail('in_review is no longer a target');
         } catch (\DomainException) {
         }
 
         $this->expectException(AuthorizationException::class);
-        $r->transitionTo('in_review', $this->user(false));
+        $r->transitionTo('published', $this->user(false));
     }
 
     public function test_ac5_publish_gate_order_and_message(): void
@@ -285,22 +282,17 @@ class SetReviewWorkflowTest extends TestCase
         $this->assertSame('srw-ea', $r->fresh()->product_slug);
     }
 
-    #[DataProvider('frozenStatuses')]
-    public function test_ac15_in_review_and_published_are_frozen(string $status): void
+    public function test_ac15_published_is_not_touched_and_gets_a_pending_draft(): void
     {
-        $r = $this->review(['status' => $status]);
+        $r = $this->review(['status' => 'published']);
         $before = $r->fresh()->getAttributes();
 
-        $this->sync()->assertSuccessful()->assertJsonPath('frozen', true);
+        $this->sync()->assertOk()->assertJsonPath('pending_draft', true);
+        $this->assertNotNull(ContentDraft::pendingFor($r));
 
         $after = $r->fresh()->getAttributes();
         $this->assertSame(self::EXT, $after['external_id']); // only the null identity link is claimed
         $this->assertSame($before, array_merge($after, ['external_id' => null, 'updated_at' => $before['updated_at']]));
-    }
-
-    public static function frozenStatuses(): array
-    {
-        return [['in_review'], ['published']];
     }
 
     // ─── Orphan linking (DIAGNOSIS fix 2) ────────────────────────────────────
@@ -329,7 +321,7 @@ class SetReviewWorkflowTest extends TestCase
         $orphan = SetReview::create(['slug' => 'o', 'product_slug' => 'live-ea', 'external_id' => self::EXT]);
         $body = ['external_id' => self::EXT, 'slug' => 'live-ea', 'name' => 'N', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X', 'price_cents' => 1, 'sale_price_cents' => 1];
 
-        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', $body)->assertSuccessful()->assertJsonPath('frozen', true);
+        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', $body)->assertSuccessful()->assertJsonPath('pending_draft', true);
         $this->assertSame($p->id, $orphan->fresh()->product_id);
 
         $second = SetReview::create(['slug' => 'o2', 'product_slug' => 'live-ea']);
@@ -345,9 +337,7 @@ class SetReviewWorkflowTest extends TestCase
         $this->actingAs($this->user());
         $page = fn () => Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()]);
 
-        $page()->assertActionVisible('submit_for_review')->assertActionHidden('publish')->assertActionHidden('unpublish')->callAction('submit_for_review');
-        $this->assertSame('in_review', $r->fresh()->status);
-        $page()->assertActionVisible('publish')->assertActionVisible('back_to_draft')->callAction('publish');
+        $page()->assertActionVisible('publish')->assertActionHidden('unpublish')->callAction('publish');
         $this->assertSame('published', $r->fresh()->status);
         $page()->assertActionVisible('unpublish')->callAction('unpublish');
         $this->assertSame('draft', $r->fresh()->status);

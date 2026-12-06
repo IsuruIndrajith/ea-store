@@ -12,6 +12,8 @@ class EditSetReview extends EditRecord
 
     use HasWorkflowActions;
 
+    private const JSONISH = ['specs_table', 'requirements_table', 'set_comparison_table', 'detailed_parameter_analysis', 'product_page_cta', 'review_methodology'];
+
     protected function getHeaderActions(): array
     {
         return [...$this->workflowActions(), $this->releaseAction()];
@@ -36,6 +38,12 @@ class EditSetReview extends EditRecord
         $data['who_should_use'] = is_array($wsu)
             ? implode("\n", array_filter(array_map('strval', $wsu)))
             : (string) $wsu;
+
+        // Structured/odd-shaped keys: arrays are shown as JSON text, strings as they are
+        foreach (self::JSONISH as $k) {
+            $v = $ct[$k] ?? '';
+            $data[$k] = is_array($v) ? json_encode($v, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) $v;
+        }
 
         // Array repeater fields
         $data['set_files'] = $ct['set_files'] ?? [];
@@ -66,6 +74,15 @@ class EditSetReview extends EditRecord
             if (array_key_exists($field, $data)) {
                 $ct[$field] = $data[$field] ?: null;
                 unset($data[$field]);
+            }
+        }
+
+        foreach (self::JSONISH as $k) {
+            if (array_key_exists($k, $data)) {
+                $t = trim((string) $data[$k]);
+                $dec = $t !== '' && in_array($t[0], ['[', '{'], true) ? json_decode($t, true) : null;
+                $ct[$k] = $t === '' ? null : (is_array($dec) ? $dec : $data[$k]);
+                unset($data[$k]);
             }
         }
 

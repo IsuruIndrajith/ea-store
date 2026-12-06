@@ -7,6 +7,7 @@ use App\Filament\Resources\BundleResource\Pages\EditBundle;
 use App\Filament\Resources\ProductResource\Pages\EditProduct;
 use App\Filament\Resources\ProductResource\Pages\ListProducts;
 use App\Models\Bundle;
+use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -179,20 +180,29 @@ class DraftWorkflowTest extends TestCase
     }
 
     /** @dataProvider frozenStatuses */
-    public function test_gate1_reimport_into_in_review_or_published_changes_nothing(string $status): void
+    public function test_gate1_reimport_into_published_leaves_the_live_row_and_creates_a_pending_draft(string $status): void
     {
         $p = $this->product(['external_id' => 'ea-hub:ea:1', 'status' => $status]);
         $before = $p->fresh()->toArray();
 
-        $r = $this->sync(['name' => 'Hub changed', 'meta_description' => 'Hub changed', 'price_cents' => 1, 'status' => 'published'])->assertSuccessful();
+        $r = $this->sync(['name' => 'Hub changed', 'meta_description' => 'Hub changed', 'price_cents' => 1, 'status' => 'published'])->assertOk();
 
         $this->assertSame($before, $p->fresh()->toArray());
-        $r->assertJsonPath('frozen', true);
+        $r->assertJsonPath('pending_draft', true)->assertJsonPath('ignored_fields.0', 'status');
+        $this->assertSame('Hub changed', ContentDraft::pendingFor($p)->data['meta_description']);
     }
 
     public static function frozenStatuses(): array
     {
-        return [['in_review'], ['published']];
+        return [['published']];
+    }
+
+    public function test_reimport_into_in_review_is_treated_as_draft_and_written_directly(): void
+    {
+        $p = $this->product(['external_id' => 'ea-hub:ea:1', 'status' => 'in_review']);
+        $this->sync(['meta_description' => 'Hub changed'])->assertSuccessful()->assertJsonMissingPath('pending_draft');
+        $this->assertSame('Hub changed', $p->fresh()->meta_description);
+        $this->assertNull(ContentDraft::pendingFor($p));
     }
 
     public function test_frozen_product_still_gets_its_external_id_on_first_claim(): void
@@ -204,12 +214,11 @@ class DraftWorkflowTest extends TestCase
 
     // ─── AC13-15 transitions ─────────────────────────────────────────────────
 
-    public function test_ac14_admin_walks_draft_to_review_to_published_to_draft(): void
+    public function test_ac14_admin_walks_draft_to_published_to_draft(): void
     {
         $admin = $this->user(true);
         $p = $this->product(['sku' => 'T10EA-0001']);
 
-        $p->transitionTo('in_review', $admin);
         $p->transitionTo('published', $admin);
         $this->assertTrue($p->fresh()->is_active);
         $this->assertNotNull($p->fresh()->published_at);
@@ -218,19 +227,24 @@ class DraftWorkflowTest extends TestCase
         $this->assertNotNull($p->fresh()->published_at);
     }
 
-    public function test_ac14_draft_cannot_go_straight_to_published_and_no_other_jump_exists(): void
+    public function test_ac14_publish_gate_blocks_incomplete_drafts_and_no_other_jump_exists(): void
     {
         $admin = $this->user(true);
-        $p = $this->product();
+        $p = $this->product(['meta_title' => '', 'meta_description' => '']);
         try {
             $p->transitionTo('published', $admin);
-            $this->fail('draft -> published must be refused');
-        } catch (\DomainException) {
+            $this->fail('the gate must refuse an incomplete product');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('SEO title', $e->getMessage());
+            $this->assertStringContainsString('Meta description', $e->getMessage());
         }
         $this->assertSame('draft', $p->fresh()->status);
 
-        $p->transitionTo('in_review', $admin);
-        $p->transitionTo('draft', $admin);
+        try {
+            $p->transitionTo('in_review', $admin);
+            $this->fail('in_review is no longer a target');
+        } catch (\DomainException) {
+        }
         $this->assertSame('draft', $p->fresh()->status);
         $this->expectException(\DomainException::class);
         $p->fresh()->transitionTo('bogus', $admin);
@@ -289,10 +303,8 @@ class DraftWorkflowTest extends TestCase
         $p = $this->product(['sku' => 'T10EA-0001']);
         $page = fn () => Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()]);
 
-        $page()->assertActionVisible('submit_for_review')->assertActionHidden('publish')->assertActionHidden('unpublish');
-        $page()->callAction('submit_for_review');
-        $this->assertSame('in_review', $p->fresh()->status);
-        $page()->assertActionVisible('publish')->assertActionVisible('back_to_draft')->callAction('publish');
+        $page()->assertActionVisible('publish')->assertActionHidden('unpublish');
+        $page()->callAction('publish');
         $this->assertSame('published', $p->fresh()->status);
         $this->getJson('/api/products/dw-ea')->assertOk();
         $page()->assertActionVisible('unpublish')->assertActionHidden('publish')->callAction('unpublish');
@@ -489,23 +501,21 @@ class DraftWorkflowTest extends TestCase
 
         $this->sync([
             'thumbnail_url' => 'https://hub.test/storage/new.jpg',
-            'extended' => ['images' => [['url' => 'https://hub.test/storage/a.jpg', 'alt_text' => 'a', 'section' => 'overview']], 'description_md' => '![x](https://hub.test/storage/b.jpg)'],
+            'extended' => ['images' => [['url' => 'https://hub.test/storage/a.jpg', 'alt_text' => 'a', 'section' => 'overview']], 'description_md' => 'Plain text, no image'],
             'categories' => ['new-cat'], 'ea_categories' => ['forex-ea-mt5'], 'currency_pairs' => ['xauusd'],
-        ])->assertSuccessful()->assertJsonPath('frozen', true);
+        ])->assertSuccessful()->assertJsonPath('pending_draft', true);
 
         Http::assertNothingSent();
         $this->assertSame($before, $p->fresh()->toArray());
+        $this->assertNotNull(ContentDraft::pendingFor($p));
         $this->assertSame(0, $p->eaCategories()->count() + $p->currencyPairs()->count() + $p->categories()->count());
         $this->assertDatabaseMissing('categories', ['slug' => 'new-cat']);
     }
 
-    public function test_b3_back_to_draft_and_unpublish_are_hidden_without_an_admin(): void
+    public function test_b3_unpublish_is_hidden_without_an_admin(): void
     {
         $p = $this->product(['status' => 'in_review']);
         $this->actingAs($admin = $this->user(true));
-        $t = Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertActionVisible('back_to_draft');
-        $this->actingAs($this->user(false));
-        $t->assertActionHidden('back_to_draft');
 
         $p->update(['status' => 'published']);
         $this->actingAs($admin);

@@ -178,10 +178,6 @@ class ProductSkuTest extends TestCase
         $q = $this->product(['status' => 'in_review', 'meta_title' => '']);
         $this->edit($q)->callAction('publish')->assertNotified('Cannot publish. Missing: SEO title, EA ID (SKU).');
 
-        $d = $this->product();
-        $this->edit($d)->callAction('submit_for_review');
-        $this->assertSame('in_review', $d->fresh()->status);
-
         config(['sku.required_for_publish' => false]);
         $p->transitionTo('published', $admin);
         $this->assertSame('published', $p->fresh()->status);
@@ -255,8 +251,8 @@ class ProductSkuTest extends TestCase
         $r->assertJsonPath('ignored_fields', ['sku']);
         $this->assertNull(Product::where('slug', 'raw')->value('sku'));
 
-        $f = $this->product(['status' => 'in_review', 'external_id' => 'ea-hub:ea:70', 'slug' => 'frozen']);
-        $this->sync(['slug' => 'frozen', 'external_id' => 'ea-hub:ea:70', 'sku_suggestion' => 'T10EA-0060'])->assertJsonPath('frozen', true);
+        $f = $this->product(['status' => 'published', 'external_id' => 'ea-hub:ea:70', 'slug' => 'frozen']);
+        $this->sync(['slug' => 'frozen', 'external_id' => 'ea-hub:ea:70', 'sku_suggestion' => 'T10EA-0060'])->assertJsonPath('pending_draft', true);
         $this->assertNull($f->fresh()->sku);
     }
 

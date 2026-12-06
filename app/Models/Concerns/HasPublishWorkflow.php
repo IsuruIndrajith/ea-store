@@ -17,9 +17,9 @@ trait HasPublishWorkflow
 
     public const PUBLISHED = 'published';
 
-    /** Allowed moves. Draft can never jump straight to published. */
+    /** Allowed moves. Draft -> published is guarded by the publish gate (missing SEO fields block it). in_review is legacy: treated as draft. */
     public const TRANSITIONS = [
-        self::DRAFT => [self::IN_REVIEW],
+        self::DRAFT => [self::PUBLISHED],
         self::IN_REVIEW => [self::DRAFT, self::PUBLISHED],
         self::PUBLISHED => [self::DRAFT],
     ];

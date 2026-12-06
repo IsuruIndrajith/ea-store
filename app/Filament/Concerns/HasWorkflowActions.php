@@ -2,6 +2,7 @@
 
 namespace App\Filament\Concerns;
 
+use App\Models\ContentDraft;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
@@ -21,7 +22,7 @@ trait HasWorkflowActions
             : null;
     }
 
-    /** @return list<Action> Submit for review, Publish, Back to draft, Unpublish. */
+    /** @return list<Action> Publish, Unpublish (in_review is legacy and shown as Draft), and the pending-draft link. */
     protected function workflowActions(): array
     {
         $model = $this->record::class;
@@ -48,12 +49,12 @@ trait HasWorkflowActions
             });
 
         return [
-            $move('submit_for_review', 'Submit for review', $model::IN_REVIEW, 'info', 'heroicon-o-paper-airplane'),
             $move('publish', 'Publish', $model::PUBLISHED, 'success', 'heroicon-o-globe-alt'),
-            $move('back_to_draft', 'Back to draft', $model::DRAFT, 'gray', 'heroicon-o-arrow-uturn-left')
-                ->visible(fn () => $admin() && $this->record->status === $model::IN_REVIEW),
             $move('unpublish', 'Unpublish', $model::DRAFT, 'danger', 'heroicon-o-eye-slash')
                 ->visible(fn () => $admin() && $this->record->status === $model::PUBLISHED),
+            Action::make('edit_draft')->label('Edit draft')->icon('heroicon-o-pencil-square')->color('warning')
+                ->visible(fn () => ContentDraft::pendingFor($this->record) !== null)
+                ->url(fn () => $this->getResource()::getUrl('draft', ['record' => $this->record])),
         ];
     }
 

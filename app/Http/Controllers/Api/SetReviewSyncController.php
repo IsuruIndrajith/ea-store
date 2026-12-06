@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SetReviewResource;
+use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\SetReview;
 use Illuminate\Http\JsonResponse;
@@ -49,13 +50,13 @@ class SetReviewSyncController extends Controller
             return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
         }
 
-        // In review or published: a re-import changes nothing but the identity link (slug and URL included), same as products.
-        if ($setReview && $setReview->status !== SetReview::DRAFT) {
+        // Published: the live row is never touched (identity link only); content waits as a pending draft. In review counts as draft.
+        if ($setReview && $setReview->status === SetReview::PUBLISHED) {
             $setReview->external_id ??= $data['external_id'];
             $setReview->isDirty() && $setReview->save();
-            Log::info('set review sync: re-import skipped, set review is not a draft', ['set_review_id' => $setReview->id, 'status' => $setReview->status]);
+            $draft = ContentDraft::receive($setReview, $data['external_id'], $data);
 
-            return (new SetReviewResource($setReview))->additional(['frozen' => true, 'skipped_locked' => [], 'ignored_fields' => $ignored]);
+            return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'set_review_id' => $setReview->id, 'ignored_fields' => $ignored]);
         }
 
         $setReview ??= new SetReview(['status' => SetReview::DRAFT, 'slug' => $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide')]);
