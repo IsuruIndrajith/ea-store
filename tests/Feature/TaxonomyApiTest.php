@@ -170,7 +170,7 @@ class TaxonomyApiTest extends TestCase
 
         $data = $this->getJson('/api/currency-pairs')->assertOk()->json('data');
 
-        $this->assertSame(['xauusd', 'btcusd', 'eurusd', 'gbpusd', 'xagusd'], array_column($data, 'slug'));
+        $this->assertSame(['xauusd', 'btcusd', 'eurusd', 'gbpusd', 'usdjpy'], array_column($data, 'slug'));
         $this->assertSame(['slug', 'symbol', 'heading', 'intro', 'meta_title', 'meta_description', 'sort_order', 'product_count'], array_keys($data[0]));
     }
 

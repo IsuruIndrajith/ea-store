@@ -107,16 +107,16 @@ class ProductSyncLockTest extends TestCase
 
     public function test_unknown_slug_creates_inactive_row_and_is_reported(): void
     {
-        $r = $this->sync(['ea_categories' => ['brand-new'], 'currency_pairs' => ['usdjpy']])->assertSuccessful();
+        $r = $this->sync(['ea_categories' => ['brand-new'], 'currency_pairs' => ['usdchf']])->assertSuccessful();
 
         $r->assertJsonPath('created_inactive.0.type', 'ea_category')
             ->assertJsonPath('created_inactive.0.slug', 'brand-new')
             ->assertJsonPath('created_inactive.0.name', 'Brand New')
             ->assertJsonPath('created_inactive.0.is_active', false)
-            ->assertJsonPath('created_inactive.1.symbol', 'USDJPY')
+            ->assertJsonPath('created_inactive.1.symbol', 'USDCHF')
             ->assertJsonPath('data.ea_categories', []);
         $this->assertDatabaseHas('ea_categories', ['slug' => 'brand-new', 'path' => 'brand-new', 'is_active' => false, 'parent_id' => null]);
-        $this->assertDatabaseHas('currency_pairs', ['slug' => 'usdjpy', 'is_active' => false]);
+        $this->assertDatabaseHas('currency_pairs', ['slug' => 'usdchf', 'is_active' => false]);
         $this->assertSame(['brand-new'], $this->cats());
 
         $this->sync(['ea_categories' => ['brand-new']])->assertJsonPath('created_inactive', []);
