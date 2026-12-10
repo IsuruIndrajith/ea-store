@@ -22,7 +22,7 @@ class TaxonomySeed
         ['source-code', 'source-code', 'Source Code', null, 60],
     ];
 
-    private const PAIRS = ['XAUUSD' => 10, 'BTCUSD' => 20, 'EURUSD' => 30, 'GBPUSD' => 40, 'AUDCAD' => 50, 'XAGUSD' => 60];
+    private const PAIRS = ['XAUUSD' => 10, 'BTCUSD' => 20, 'EURUSD' => 30, 'GBPUSD' => 40, 'AUDCAD' => 50, 'USDJPY' => 60];
 
     /** Insert-if-missing by slug; never renames or reactivates existing rows. */
     public static function run(): void

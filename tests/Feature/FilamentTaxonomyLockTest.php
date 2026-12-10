@@ -179,9 +179,9 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->getJson('/api/ea-categories')->assertJsonFragment(['slug' => 'source-code', 'name' => 'Source Code Pack']);
 
         Livewire::test(CreateCurrencyPair::class)
-            ->fillForm(['symbol' => 'USDJPY', 'slug' => 'usdjpy', 'sort_order' => 70, 'is_active' => true])
+            ->fillForm(['symbol' => 'USDCHF', 'slug' => 'usdchf', 'sort_order' => 70, 'is_active' => true])
             ->call('create')->assertHasNoFormErrors();
-        $this->getJson('/api/currency-pairs')->assertJsonFragment(['slug' => 'usdjpy']);
+        $this->getJson('/api/currency-pairs')->assertJsonFragment(['slug' => 'usdchf']);
     }
 
     public function test_ac24_reserved_slug_and_path_show_a_clear_message(): void
