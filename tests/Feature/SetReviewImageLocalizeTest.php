@@ -54,6 +54,23 @@ class SetReviewImageLocalizeTest extends TestCase
         $this->assertStringNotContainsString(self::HUB, json_encode($c));
     }
 
+    public function test_api_returns_absolute_image_urls_for_published_review(): void
+    {
+        Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
+        $this->sync()->assertCreated();
+        $sr = SetReview::first();
+        $sr->update(['is_published' => true, 'status' => SetReview::PUBLISHED]);
+        $c = $sr->content;
+        $c['images'][] = ['url' => 'https://cdn.test/z.png'];
+        $sr->update(['content' => $c]);
+
+        $res = $this->getJson('/api/set-reviews/'.$sr->slug)->assertOk();
+
+        $this->assertStringStartsWith('https://api.test/images/eas/img-ea/gallery/hub-', $res->json('data.content.images.0.url'));
+        $this->assertSame('https://cdn.test/z.png', $res->json('data.content.images.1.url'));
+        $this->assertStringNotContainsString(self::HUB, $res->getContent());
+    }
+
     public function test_published_path_stores_localized_data_in_pending_draft_only(): void
     {
         Http::fake(['ea-hub.test/*' => Http::response($this->png, 200)]);
