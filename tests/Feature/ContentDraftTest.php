@@ -122,7 +122,7 @@ class ContentDraftTest extends TestCase
         $this->withToken(self::KEY)->postJson('/api/internal/products/sync', ['slug' => 'x'])->assertStatus(422);
     }
 
-    public function test_second_regeneration_keeps_edited_fields_and_flags_them(): void
+    public function test_second_regeneration_replaces_edited_fields_and_leaves_unsent_keys(): void
     {
         $this->admin();
         $p = $this->live();
@@ -130,16 +130,63 @@ class ContentDraftTest extends TestCase
         Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])
             ->fillForm(['meta_title' => 'My title'])->call('save');
         $d = ContentDraft::first();
-        $this->assertSame(['meta_title'], $d->edited_fields);
+        $d->saveFromForm(['thumbnail_url' => '/images/eas/cd-ea/mine.jpg']);
 
         $this->psync(['meta_title' => 'Gen title v3', 'meta_description' => 'Gen desc v3'])->assertOk();
 
         $d->refresh();
-        $this->assertSame('My title', $d->data['meta_title']);
+        $this->assertSame('Gen title v3', $d->data['meta_title']);
         $this->assertSame('Gen desc v3', $d->data['meta_description']);
-        $this->assertSame(['meta_title'], $d->regenerated_fields);
+        $this->assertSame('/images/eas/cd-ea/mine.jpg', $d->data['thumbnail_url']); // not sent by the hub: untouched
+        $this->assertSame('Gen title v3', $d->generated['meta_title']);
         $this->assertSame(1, ContentDraft::count());
-        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertSee('Regenerated text available');
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertDontSee('Regenerated text available');
+    }
+
+    public function test_locked_and_edited_fields_both_take_the_new_hub_value_for_a_product(): void
+    {
+        $this->admin();
+        $p = $this->live(['locked_fields' => ['meta_title']]);
+        $this->psync()->assertOk();
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->fillForm(['meta_description' => 'Mine'])->call('save');
+
+        $this->psync(['meta_title' => 'New T', 'meta_description' => 'New D'])->assertOk();
+
+        $d = ContentDraft::first();
+        $this->assertSame(['New T', 'New D'], [$d->data['meta_title'], $d->data['meta_description']]);
+        $this->assertSame('Live title', $p->fresh()->meta_title);
+    }
+
+    public function test_locked_and_edited_fields_both_take_the_new_hub_value_for_a_set_review(): void
+    {
+        $this->admin();
+        $r = $this->review(['locked_fields' => ['h1']]);
+        $this->rsync()->assertOk();
+        Livewire::test(EditSetReviewDraft::class, ['record' => $r->getRouteKey()])->fillForm(['meta_title' => 'Mine'])->call('save');
+
+        $this->rsync(['h1' => 'New H1', 'meta_title' => 'New MT'])->assertOk();
+
+        $d = ContentDraft::first();
+        $this->assertSame(['New H1', 'New MT'], [$d->data['h1'], $d->data['meta_title']]);
+    }
+
+    public function test_slug_changes_live_only_when_the_editor_changed_the_suggestion(): void
+    {
+        $this->admin();
+        $p = $this->live();
+        $this->psync(['slug' => 'hub-new-slug'])->assertOk();
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->callAction('publish_draft');
+        $this->assertSame('cd-ea', $p->fresh()->slug);
+    }
+
+    public function test_edit_pages_have_no_release_action(): void
+    {
+        $this->admin();
+        $r = $this->review(['locked_fields' => ['h1']]);
+        $p = Product::first();
+        $p->update(['locked_fields' => ['meta_title']]);
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertActionDoesNotExist('release');
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertActionDoesNotExist('release');
     }
 
     public function test_publish_draft_updates_live_moves_updated_at_and_keeps_slug(): void
@@ -170,7 +217,7 @@ class ContentDraftTest extends TestCase
         $this->assertNotNull(Redirect::where('from_path', '/product/cd-ea')->first());
     }
 
-    public function test_locked_field_is_skipped_unless_edited_in_the_draft(): void
+    public function test_locked_field_is_published_like_any_other(): void
     {
         $this->admin();
         $p = $this->live(['locked_fields' => ['meta_title', 'meta_description']]);
@@ -179,7 +226,7 @@ class ContentDraftTest extends TestCase
             ->fillForm(['meta_description' => 'Edited in draft'])->call('save')->callAction('publish_draft');
 
         $f = $p->fresh();
-        $this->assertSame(['Live title', 'Edited in draft'], [$f->meta_title, $f->meta_description]);
+        $this->assertSame(['Gen title', 'Edited in draft'], [$f->meta_title, $f->meta_description]);
     }
 
     public function test_publish_gate_blocks_a_draft_with_empty_seo_fields_and_missing_sku(): void
@@ -237,12 +284,13 @@ class ContentDraftTest extends TestCase
         $this->assertSame($before, $r->fresh()->toArray());
         $d = ContentDraft::first();
         $this->assertSame('hub-slug', $d->data['slug_suggestion']);
-        $this->assertArrayNotHasKey('content.images', $d->data);
+        $this->assertSame([['url' => 'https://x/y.jpg']], $d->data['content.images']);
         $this->getJson('/api/set-reviews/cd-settings')->assertOk();
 
         Livewire::test(EditSetReviewDraft::class, ['record' => $r->getRouteKey()])->callAction('publish_draft');
         $f = $r->fresh();
         $this->assertSame(['Gen H1', 'GEN V', 'cd-settings', 'published'], [$f->h1, $f->content['final_verdict'], $f->slug, $f->status]);
+        $this->assertSame([['url' => 'https://x/y.jpg']], $f->content['images']);
     }
 
     public function test_set_review_gate_blocks_draft_without_risk_disclaimer(): void
@@ -286,8 +334,7 @@ class ContentDraftTest extends TestCase
             ->fillForm(['product_page_cta' => 'Draft CTA', 'review_methodology' => 'My how'])->call('save');
         $d = ContentDraft::first();
         $this->assertSame('Draft CTA', $d->data['content.product_page_cta']);
-        $this->assertContains('content.review_methodology', $d->edited_fields);
-        $this->assertNotContains('content.final_verdict', $d->edited_fields);
+        $this->assertSame('My how', $d->data['content.review_methodology']);
         $this->assertSame('LIVE V', $r->fresh()->content['final_verdict']);
 
         $p = Product::first();
@@ -299,7 +346,6 @@ class ContentDraftTest extends TestCase
         $pd = ContentDraft::pendingFor($p);
         $this->assertArrayNotHasKey('sku', $pd->data);
         $this->assertSame('/images/eas/cd-ea/new.jpg', $pd->data['thumbnail_url']);
-        $this->assertSame(['thumbnail_url'], $pd->edited_fields);
         $this->assertSame('T10EA-0001', $p->fresh()->sku);
         $this->assertNull($p->fresh()->thumbnail_url);
         $pd->publish();
@@ -331,24 +377,18 @@ class ContentDraftTest extends TestCase
         $f = $p->fresh();
         $this->assertSame(['GEN SHORT', 'GEN SHORT', [['q' => 'new', 'a' => 'new']], 'GEN TG', 'GEN BODY'],
             [$f->short_description, $f->extended['short_description'], $f->extended['faqs'], $f->extended['telegram_support_line'], $f->extended['description_md']]);
-        $this->assertSame([], ContentDraft::first()->edited_fields);
     }
 
-    public function test_locked_field_shows_live_value_flagged_and_a_draft_edit_still_applies(): void
+    public function test_locked_field_shows_the_new_hub_value_in_the_draft(): void
     {
         $this->admin();
         $p = $this->live(['locked_fields' => ['meta_description']]);
         $this->psync()->assertOk();
         $d = ContentDraft::first();
-        $this->assertSame('Live desc', $d->data['meta_description']);
-        $this->assertSame(['meta_description'], $d->regenerated_fields);
-        $this->assertSame('Gen title', $d->data['meta_title']);
+        $this->assertSame(['Gen title', 'Gen desc'], [$d->data['meta_title'], $d->data['meta_description']]);
 
-        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertFormSet(['meta_description' => 'Live desc'])->call('save');
-        $this->assertSame([], $d->fresh()->edited_fields);
-
-        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->fillForm(['meta_description' => 'Mine'])->call('save')->callAction('publish_draft');
-        $this->assertSame(['Gen title', 'Mine'], [$p->fresh()->meta_title, $p->fresh()->meta_description]);
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertFormSet(['meta_description' => 'Gen desc'])->callAction('publish_draft');
+        $this->assertSame(['Gen title', 'Gen desc'], [$p->fresh()->meta_title, $p->fresh()->meta_description]);
     }
 
     public function test_set_review_slug_is_disabled_in_the_draft_once_live(): void
@@ -370,13 +410,13 @@ class ContentDraftTest extends TestCase
         $this->assertSame([], $stray->values()->all());
     }
 
-    public function test_locked_extended_short_description_is_respected_on_publish(): void
+    public function test_locked_extended_short_description_is_published(): void
     {
         $this->admin();
         $p = $this->live(['locked_fields' => ['short_description'], 'extended' => ['short_description' => 'LIVE SHORT', 'description_md' => 'B']]);
-        $d = ContentDraft::create(['draftable_type' => $p->getMorphClass(), 'draftable_id' => $p->id, 'status' => 'pending', 'generated' => [], 'edited_fields' => [], 'data' => ['extended.short_description' => 'GEN SHORT']]);
+        $d = ContentDraft::create(['draftable_type' => $p->getMorphClass(), 'draftable_id' => $p->id, 'status' => 'pending', 'generated' => [], 'data' => ['extended.short_description' => 'GEN SHORT']]);
         $d->publish();
-        $this->assertSame('LIVE SHORT', $p->fresh()->extended['short_description']);
+        $this->assertSame('GEN SHORT', $p->fresh()->extended['short_description']);
     }
 
     public function test_a_non_admin_calling_publish_or_discard_directly_is_refused(): void
