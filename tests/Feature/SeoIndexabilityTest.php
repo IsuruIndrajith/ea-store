@@ -87,7 +87,7 @@ class SeoIndexabilityTest extends TestCase
         $this->assertNull($p->og_image);
     }
 
-    public function test_locked_meta_survives_sync_and_unlocked_meta_is_overwritten(): void
+    public function test_meta_is_overwritten_by_sync_even_when_locked_fields_is_set(): void
     {
         config(['services.ea_store.internal_key' => self::KEY]);
         $this->product(['status' => 'draft', 'meta_title' => 'Editor title', 'meta_description' => 'Editor desc', 'locked_fields' => ['meta_title']]);
@@ -97,9 +97,9 @@ class SeoIndexabilityTest extends TestCase
         ]);
         $r = $sync()->assertOk();
         $p = Product::first();
-        $this->assertSame('Editor title', $p->meta_title);
+        $this->assertSame('Hub title', $p->meta_title);
         $this->assertSame('Hub desc', $p->meta_description);
-        $this->assertContains('meta_title', $r->json('skipped_locked'));
+        $this->assertNotContains('meta_title', $r->json('skipped_locked'));
     }
 
     // ---- B3 ----

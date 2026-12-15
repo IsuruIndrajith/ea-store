@@ -64,6 +64,19 @@ class SetReviewWorkflowTest extends TestCase
 
     // ─── Migration (AC1-2) ───────────────────────────────────────────────────
 
+    public function test_draft_set_review_keeps_editor_content_images_and_takes_hub_when_none(): void
+    {
+        $r = $this->review(['content' => ['final_verdict' => 'V', 'images' => [['url' => '/images/eas/x.jpg']]]]);
+        $this->sync(['content' => ['final_verdict' => 'Hub V', 'images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
+        $c = $r->fresh()->content;
+        $this->assertSame('Hub V', $c['final_verdict']);
+        $this->assertSame('/images/eas/x.jpg', $c['images'][0]['url']);
+
+        $r->update(['content' => ['final_verdict' => 'V']]);
+        $this->sync(['content' => ['images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
+        $this->assertSame('/images/eas/hub.jpg', $r->fresh()->content['images'][0]['url']);
+    }
+
     public function test_ac2_migration_backfills_status_and_keeps_urls_and_links(): void
     {
         $path = 'database/migrations/2026_12_07_100000_add_workflow_columns_to_set_reviews.php';
@@ -262,16 +275,16 @@ class SetReviewWorkflowTest extends TestCase
         $this->assertSame('keep', SetReview::first()->h1);
     }
 
-    public function test_ac14_draft_resend_updates_untouched_fields_and_keeps_locked_ones(): void
+    public function test_ac14_draft_resend_takes_hub_values_even_when_locked_fields_is_set(): void
     {
         $r = $this->review(['external_id' => self::EXT, 'locked_fields' => ['h1', 'content.final_verdict']]);
 
-        $this->sync(['slug' => 'hub-new-slug', 'meta_description' => 'Hub MD', 'content' => ['final_verdict' => 'Hub V', 'seo_introduction' => 'Intro']])
-            ->assertSuccessful()->assertJsonPath('skipped_locked', ['h1', 'slug', 'content.final_verdict']);
+        $this->sync(['slug' => 'hub-new-slug', 'h1' => 'Hub H1', 'meta_description' => 'Hub MD', 'content' => ['final_verdict' => 'Hub V', 'seo_introduction' => 'Intro']])
+            ->assertSuccessful()->assertJsonPath('skipped_locked', ['slug']);
 
         $r = $r->fresh();
-        $this->assertSame(['H1', 'Hub MT', 'Hub MD', 'srw-settings', 'draft'], [$r->h1, $r->meta_title, $r->meta_description, $r->slug, $r->status]);
-        $this->assertEquals(['final_verdict' => 'V', 'seo_introduction' => 'Intro'], $r->content);
+        $this->assertSame(['Hub H1', 'Hub MT', 'Hub MD', 'srw-settings', 'draft'], [$r->h1, $r->meta_title, $r->meta_description, $r->slug, $r->status]);
+        $this->assertEquals(['final_verdict' => 'Hub V', 'seo_introduction' => 'Intro'], $r->content);
     }
 
     public function test_ac14_draft_resend_relinks_product(): void
@@ -386,7 +399,7 @@ class SetReviewWorkflowTest extends TestCase
             ->assertCanSeeTableRecords([$pub])->assertCanNotSeeTableRecords([$d]);
     }
 
-    public function test_ac8_only_really_changed_fields_are_locked_and_there_is_no_release_action(): void
+    public function test_ac8_edit_page_sets_no_lock_and_there_is_no_release_action(): void
     {
         $r = $this->review();
         $this->actingAs($this->user());
@@ -395,9 +408,9 @@ class SetReviewWorkflowTest extends TestCase
             ->fillForm(['h1' => 'New H1', 'final_verdict' => 'New verdict'])
             ->call('save')->assertHasNoFormErrors();
 
-        $this->assertEqualsCanonicalizing(['h1', 'content.final_verdict'], $r->fresh()->locked_fields);
+        $this->assertNull($r->fresh()->locked_fields);
 
-        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertSee('Locked (ea-hub will not overwrite)')
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertDontSee('data-testid="locked-indicator"', false)
             ->assertActionDoesNotExist('release');
     }
 

@@ -8,16 +8,17 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 
-/** Header actions and lock indicator for an EditRecord page whose model uses HasPublishWorkflow and has locked_fields. */
+/** Header actions and the draft-waiting banner for an EditRecord page whose model uses HasPublishWorkflow. */
 trait HasWorkflowActions
 {
     public function getSubheading(): string|Htmlable|null
     {
-        $locked = $this->record->locked_fields ?? [];
+        $draft = ContentDraft::pendingFor($this->record);
 
-        return $locked
-            ? new HtmlString('<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'
-                .e(implode(', ', $locked)).'</strong></span>')
+        return $draft
+            ? new HtmlString('<div data-testid="draft-waiting-banner" class="rounded-lg p-3" style="background-color:rgb(var(--warning-50));color:rgb(var(--warning-700));border:1px solid rgb(var(--warning-300))">New ea-hub content is waiting in a draft (received '
+                .e($draft->created_at?->format('Y-m-d H:i')).'). <a class="font-semibold underline" href="'
+                .e($this->getResource()::getUrl('draft', ['record' => $this->record])).'">Edit draft</a></div>')
             : null;
     }
 

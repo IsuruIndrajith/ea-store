@@ -22,7 +22,7 @@ class EditBundle extends EditRecord
     {
         $locked = $this->record->locked_fields ?? [];
         $html = $locked
-            ? '<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'.e(implode(', ', $locked)).'</strong></span>'
+            ? '<span data-testid="locked-indicator">Locked fields: <strong>'.e(implode(', ', $locked)).'</strong></span>'
             : '';
         if ($this->record->skipped_items) {
             $html .= '<div data-testid="unknown-eas">Unknown EAs (not in the store, skipped on last sync): <strong>'

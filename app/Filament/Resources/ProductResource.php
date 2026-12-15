@@ -84,8 +84,7 @@ class ProductResource extends Resource
             ->schema([
                 ...$sections,
                 Section::make('Currency pairs')->schema([
-                    CheckboxList::make('currency_pair_ids')->hiddenLabel()->options(self::pairOptions())->columns(4)->disabled(fn ($livewire) => $livewire instanceof ContentDraftPage)
-                        ->helperText('Changing categories or pairs locks them, so ea-hub will not overwrite them until you release them.'),
+                    CheckboxList::make('currency_pair_ids')->hiddenLabel()->options(self::pairOptions())->columns(4)->disabled(fn ($livewire) => $livewire instanceof ContentDraftPage),
                 ]),
             ]);
     }

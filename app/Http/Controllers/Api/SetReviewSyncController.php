@@ -51,6 +51,12 @@ class SetReviewSyncController extends Controller
             return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
         }
 
+        // content.images is editor-owned once the draft row holds some: the hub's gallery is dropped (initial gallery only).
+        $storedImages = $setReview?->status !== SetReview::PUBLISHED ? ($setReview?->content['images'] ?? []) : [];
+        if ($storedImages && is_array($data['content'] ?? null)) {
+            unset($data['content']['images']);
+        }
+
         // Hub image URLs are copied to the store before either path (live draft row or pending ContentDraft) sees the data.
         $loc = app(HubImageLocalizer::class);
         if (is_array($data['content'] ?? null)) {
@@ -69,35 +75,22 @@ class SetReviewSyncController extends Controller
         }
 
         $setReview ??= new SetReview(['status' => SetReview::DRAFT, 'slug' => $data['slug'] ?? Str::slug($data['product_slug'].'-settings-guide')]);
-        $locked = $setReview->locked_fields ?? [];
         $skipped = [];
         $update = ['external_id' => $data['external_id'], 'product_id' => $product->id, 'product_slug' => $product->slug];
 
-        // Editor-owned fields: written only when present in the payload and not locked. The slug is store-owned after create.
+        // Written only when present in the payload. The slug is store-owned after create.
         foreach (['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url'] as $key) {
             if (! array_key_exists($key, $data)) {
                 continue;
             }
-            in_array($key, $locked, true) ? $skipped[] = $key : $update[$key] = $data[$key];
+            $update[$key] = $data[$key];
         }
         if ($setReview->exists && array_key_exists('slug', $data) && $data['slug'] !== $setReview->slug) {
             $skipped[] = 'slug';
         }
 
-        // content: the payload replaces it, except locked keys keep their stored value.
         if (array_key_exists('content', $data)) {
-            $content = $data['content'] ?? [];
-            $stored = $setReview->content ?? [];
-            foreach ($locked as $lock) {
-                if (! str_starts_with($lock, 'content.')) {
-                    continue;
-                }
-                $k = substr($lock, 8);
-                array_key_exists($k, $content) && $skipped[] = $lock;
-                unset($content[$k]);
-                array_key_exists($k, $stored) && $content[$k] = $stored[$k];
-            }
-            $update['content'] = $content ?: null;
+            $update['content'] = (($data['content'] ?? []) + ($storedImages ? ['images' => $storedImages] : [])) ?: null;
         }
 
         $setReview->fill($update)->save();
