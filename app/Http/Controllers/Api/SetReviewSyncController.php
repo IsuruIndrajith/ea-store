@@ -7,6 +7,7 @@ use App\Http\Resources\SetReviewResource;
 use App\Models\ContentDraft;
 use App\Models\Product;
 use App\Models\SetReview;
+use App\Services\HubImageLocalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -48,6 +49,14 @@ class SetReviewSyncController extends Controller
             ?? SetReview::whereNull('external_id')->whereNull('product_id')->whereIn('product_slug', [$data['product_slug'], $product->slug])->first();
         if ($setReview && $setReview->external_id !== null && $setReview->external_id !== $data['external_id']) {
             return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
+        }
+
+        // Hub image URLs are copied to the store before either path (live draft row or pending ContentDraft) sees the data.
+        $loc = app(HubImageLocalizer::class);
+        if (is_array($data['content'] ?? null)) {
+            foreach ($data['content'] as $k => $v) {
+                $data['content'][$k] = $k === 'images' && is_array($v) ? $loc->images($v, $product->slug) : $loc->markdownTree($v, $product->slug);
+            }
         }
 
         // Published: the live row is never touched (identity link only); content waits as a pending draft. In review counts as draft.
