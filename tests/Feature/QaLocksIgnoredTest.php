@@ -52,21 +52,34 @@ class QaLocksIgnoredTest extends TestCase
         $this->assertSame([], Product::first()->eaCategories()->pluck('slug')->all());
     }
 
-    public function test_probe_extended_without_images_key_drops_editor_images_known_behaviour(): void
+    public function test_extended_without_images_key_keeps_editor_images_and_merges_keys(): void
     {
-        $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg', 'alt_text' => 'a']], 'description_md' => 'old']]);
+        $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg', 'alt_text' => 'a']], 'description_md' => 'old', 'kept' => 'k']]);
         $this->sync(['extended' => ['description_md' => 'HUBD']])->assertSuccessful();
-        fwrite(STDERR, "\nPROBE(a) extended after sync w/o images key: ".json_encode(Product::first()->extended)."\n");
-        // Characterisation: identical on dev-test 333e184 for unlocked rows; before this branch only a lock (set by Filament gallery edits) protected it.
-        $this->assertArrayNotHasKey('images', Product::first()->extended ?? []);
+        $e = Product::first()->extended;
+        $this->assertSame('/images/eas/x.jpg', $e['images'][0]['url']);
+        $this->assertSame('HUBD', $e['description_md']);
+        $this->assertSame('k', $e['kept']);
     }
 
-    public function test_probe_omitted_extended_nulls_extended_known_behaviour(): void
+    public function test_omitted_extended_leaves_extended_unchanged(): void
     {
-        $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg']], 'description_md' => 'old']]);
+        $ext = ['images' => [['url' => '/images/eas/x.jpg']], 'description_md' => 'old'];
+        $this->row(['extended' => $ext]);
         $this->sync()->assertSuccessful();
-        fwrite(STDERR, "\nPROBE(b) extended after sync omitting extended: ".json_encode(Product::first()->extended)."\n");
-        // Characterisation: same on dev-test for unlocked rows.
-        $this->assertNull(Product::first()->extended);
+        $this->assertSame($ext, Product::first()->extended);
+    }
+
+    public function test_hub_images_ignored_when_stored_images_exist_and_taken_when_none(): void
+    {
+        $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg']]]]);
+        $this->sync(['extended' => ['images' => [['url' => '/images/eas/hub.jpg']], 'description_md' => 'D']])->assertSuccessful();
+        $e = Product::first()->extended;
+        $this->assertSame('/images/eas/x.jpg', $e['images'][0]['url']);
+        $this->assertSame('D', $e['description_md']);
+
+        Product::first()->update(['extended' => ['description_md' => 'old']]);
+        $this->sync(['extended' => ['images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
+        $this->assertSame('/images/eas/hub.jpg', Product::first()->extended['images'][0]['url']);
     }
 }

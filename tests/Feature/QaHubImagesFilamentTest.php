@@ -133,7 +133,7 @@ class QaHubImagesFilamentTest extends TestCase
         $this->assertCount(5, $p->fresh()->extended['images']);
     }
 
-    public function test_republish_replaces_an_editor_edited_gallery_with_the_hub_set(): void
+    public function test_republish_keeps_an_editor_edited_gallery(): void
     {
         $this->sync($this->imgs());
         $p = Product::first();
@@ -146,8 +146,7 @@ class QaHubImagesFilamentTest extends TestCase
 
         // hub republish with a different image set + a changed description
         $this->sync([['url' => self::HUB.'/storage/9/z.png', 'alt_text' => 'Z', 'section' => 'overview']]);
-        $this->assertNotSame($edited, $p->fresh()->extended['images']);
-        $this->assertCount(1, $p->fresh()->extended['images']);
+        $this->assertSame($edited, $p->fresh()->extended['images']);
     }
 
     public function test_republish_unlocked_gallery_has_no_duplicates_and_filament_still_opens(): void

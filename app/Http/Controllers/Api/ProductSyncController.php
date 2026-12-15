@@ -79,6 +79,10 @@ class ProductSyncController extends Controller
             return $this->pendingDraft($match, $data, $ignored);
         }
 
+        // Editor-owned once set: stored gallery wins, so the hub's images are dropped before they are downloaded.
+        if ($match && ! empty($match->extended['images'])) {
+            unset($data['extended']['images']);
+        }
         $data = $this->localizeImages($data, $match);
 
         $resource = DB::transaction(fn () => $this->store($data, $match, $ignored));
@@ -207,7 +211,10 @@ class ProductSyncController extends Controller
             }
         }
 
-        $updateData['extended'] = ($data['extended'] ?? null) ?: null;
+        // Per key over the stored value: sent keys replace, omitted keys (and an omitted extended) are kept. Images were handled before localizing.
+        if (array_key_exists('extended', $data) || $existing?->extended) {
+            $updateData['extended'] = (array_merge($existing?->extended ?? [], $data['extended'] ?? [])) ?: null;
+        }
 
         // The hub only suggests: used when the EA has no SKU yet, and only if valid and free. The editor's value always wins.
         if ($existing?->sku === null && ($sug = strtoupper(trim((string) ($data['sku_suggestion'] ?? '')))) !== '') {

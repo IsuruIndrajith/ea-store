@@ -51,6 +51,12 @@ class SetReviewSyncController extends Controller
             return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
         }
 
+        // content.images is editor-owned once the draft row holds some: the hub's gallery is dropped (initial gallery only).
+        $storedImages = $setReview?->status !== SetReview::PUBLISHED ? ($setReview?->content['images'] ?? []) : [];
+        if ($storedImages && is_array($data['content'] ?? null)) {
+            unset($data['content']['images']);
+        }
+
         // Hub image URLs are copied to the store before either path (live draft row or pending ContentDraft) sees the data.
         $loc = app(HubImageLocalizer::class);
         if (is_array($data['content'] ?? null)) {
@@ -84,7 +90,7 @@ class SetReviewSyncController extends Controller
         }
 
         if (array_key_exists('content', $data)) {
-            $update['content'] = ($data['content'] ?? []) ?: null;
+            $update['content'] = (($data['content'] ?? []) + ($storedImages ? ['images' => $storedImages] : [])) ?: null;
         }
 
         $setReview->fill($update)->save();

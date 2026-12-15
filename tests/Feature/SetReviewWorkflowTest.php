@@ -64,6 +64,19 @@ class SetReviewWorkflowTest extends TestCase
 
     // ─── Migration (AC1-2) ───────────────────────────────────────────────────
 
+    public function test_draft_set_review_keeps_editor_content_images_and_takes_hub_when_none(): void
+    {
+        $r = $this->review(['content' => ['final_verdict' => 'V', 'images' => [['url' => '/images/eas/x.jpg']]]]);
+        $this->sync(['content' => ['final_verdict' => 'Hub V', 'images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
+        $c = $r->fresh()->content;
+        $this->assertSame('Hub V', $c['final_verdict']);
+        $this->assertSame('/images/eas/x.jpg', $c['images'][0]['url']);
+
+        $r->update(['content' => ['final_verdict' => 'V']]);
+        $this->sync(['content' => ['images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
+        $this->assertSame('/images/eas/hub.jpg', $r->fresh()->content['images'][0]['url']);
+    }
+
     public function test_ac2_migration_backfills_status_and_keeps_urls_and_links(): void
     {
         $path = 'database/migrations/2026_12_07_100000_add_workflow_columns_to_set_reviews.php';
