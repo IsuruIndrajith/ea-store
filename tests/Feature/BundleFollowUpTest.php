@@ -110,7 +110,7 @@ class BundleFollowUpTest extends TestCase
         Livewire::test(ListBundles::class)->assertDontSee('Unknown EAs');
     }
 
-    public function test_ac11_ac12_editor_locks_and_resync_keeps(): void
+    public function test_ac11_ac12_editor_saves_never_lock_and_hub_wins_on_resync(): void
     {
         $a = $this->product('a');
         $b = $this->product('b');
@@ -128,25 +128,63 @@ class BundleFollowUpTest extends TestCase
             'plans' => [['label' => '1 year', 'variation_id' => '2002', 'price' => 190]],
         ])->call('save')->assertHasNoFormErrors();
         $fresh = $bundle->fresh();
-        $this->assertEqualsCanonicalizing(['checkout_product_id', 'checkout_variation_id', 'items', 'plans'], $fresh->locked_fields);
+        $this->assertNull($fresh->locked_fields);
         $this->assertSame([$b->id, $a->id], $fresh->products->pluck('id')->all());
         $this->assertSame([['label' => '1 year', 'variation_id' => '2002', 'price_cents' => 19000]], $fresh->plans);
 
         $r = $this->sync(['type' => 'membership', 'name' => 'Renamed', 'checkout_product_id' => '9', 'checkout_variation_id' => '9',
             'items' => $this->items('a', 'ghost'), 'plans' => [['label' => 'x', 'variation_id' => '9', 'price_cents' => null]]])->assertOk();
-        $this->assertEqualsCanonicalizing(['checkout_product_id', 'checkout_variation_id', 'items', 'plans'], $r->json('skipped_locked'));
-        $r->assertJsonPath('skipped_items', []);
+        $this->assertSame([], $r->json('skipped_locked'));
+        $r->assertJsonPath('skipped_items', ['ghost']);
         $fresh = $bundle->fresh();
-        $this->assertSame('2222', $fresh->checkout_product_id);
-        $this->assertSame([$b->id, $a->id], $fresh->products->pluck('id')->all());
-        $this->assertSame('1 year', $fresh->plans[0]['label']);
+        $this->assertSame('9', $fresh->checkout_product_id);
+        $this->assertSame([$a->id], $fresh->products->pluck('id')->all());
+        $this->assertSame('x', $fresh->plans[0]['label']);
         $this->assertSame('Renamed', $fresh->name);
 
+        // Even a legacy locked_fields value is ignored.
+        $bundle->update(['locked_fields' => ['checkout_product_id', 'items']]);
+        $this->sync(['type' => 'membership', 'checkout_product_id' => '7'])->assertOk()->assertJsonPath('skipped_locked', []);
+        $this->assertSame('7', $bundle->fresh()->checkout_product_id);
+    }
+
+    public function test_editor_only_data_survives_a_resync(): void
+    {
+        $this->product('a');
+        $this->sync(['items' => $this->items('a'), 'checkout_product_id' => '1', 'short_description' => 'Hub'])->assertOk();
+        $bundle = Bundle::first();
+        $bundle->update(['image_url' => 'https://cdn.example.com/editor.jpg']);
+
+        // The hub has no image: it omits image_url, and sends no is_published.
+        $this->sync(['items' => $this->items('a'), 'checkout_product_id' => '1', 'short_description' => 'Hub 2'])->assertOk();
+        $fresh = $bundle->fresh();
+        $this->assertSame('https://cdn.example.com/editor.jpg', $fresh->image_url);
+        $this->assertTrue($fresh->is_published);
+        $this->assertSame('Hub 2', $fresh->short_description);
+
+        // (a) A different hub image does not overwrite the stored editor image; other fields still win.
+        $this->sync(['image_url' => 'https://hub.example.com/h.jpg', 'short_description' => 'Hub 3'])->assertOk();
+        $this->assertSame('https://cdn.example.com/editor.jpg', $bundle->fresh()->image_url);
+        $this->assertSame('Hub 3', $bundle->fresh()->short_description);
+
+        // (b) A bundle with no stored image takes the hub image.
+        $bundle->update(['image_url' => null]);
+        $this->sync(['image_url' => 'https://hub.example.com/h.jpg'])->assertOk();
+        $this->assertSame('https://hub.example.com/h.jpg', $bundle->fresh()->image_url);
+
+        // (c) A new bundle takes the hub image.
+        $this->sync(['hub_id' => 2, 'slug' => 'beta', 'image_url' => 'https://hub.example.com/n.jpg'])->assertOk();
+        $this->assertSame('https://hub.example.com/n.jpg', Bundle::where('hub_id', 2)->first()->image_url);
+    }
+
+    public function test_bundle_edit_page_has_no_release_action_or_locked_text(): void
+    {
+        $this->sync()->assertOk();
+        $bundle = Bundle::first();
+        $bundle->update(['locked_fields' => ['name']]);
+        $this->admin();
         Livewire::test(EditBundle::class, ['record' => $bundle->getKey()])
-            ->callAction('release', ['keys' => ['checkout_product_id']]);
-        $this->sync(['type' => 'membership', 'checkout_product_id' => '9'])->assertOk();
-        $this->assertSame('9', $bundle->fresh()->checkout_product_id);
-        $this->assertNotContains('checkout_product_id', $bundle->fresh()->locked_fields);
+            ->assertActionDoesNotExist('release')->assertDontSee('Release to ea-hub')->assertDontSee('Locked fields', false);
     }
 
     public function test_ac13_save_guard_on_published(): void

@@ -62,7 +62,7 @@ class BundleApiTest extends TestCase
         $this->withToken('bad')->postJson('/api/internal/bundles/sync', [])->assertUnauthorized();
     }
 
-    public function test_ac4_editor_change_locks_and_resync_keeps_text(): void
+    public function test_ac4_editor_change_does_not_lock_and_hub_text_wins(): void
     {
         $this->product('a');
         $pub = ['checkout_product_id' => '1', 'items' => [['ea_slug' => 'a', 'position' => 0]]]; // published records need ID + EAs (P2FU-AC13)
@@ -73,10 +73,11 @@ class BundleApiTest extends TestCase
         $this->actingAs($u);
         Livewire::test(EditBundle::class, ['record' => $b->getKey()])
             ->fillForm(['long_description' => 'Editor text'])->call('save')->assertHasNoFormErrors();
-        $this->assertSame(['long_description'], $b->fresh()->locked_fields);
+        $this->assertNull($b->fresh()->locked_fields);
+        $b->update(['locked_fields' => ['long_description']]); // a legacy lock is ignored
 
-        $this->sync($pub + ['long_description' => 'Hub v2', 'meta_title' => 'T'])->assertOk()->assertJsonPath('skipped_locked', ['long_description']);
-        $this->assertSame('Editor text', $b->fresh()->long_description);
+        $this->sync($pub + ['long_description' => 'Hub v2', 'meta_title' => 'T'])->assertOk()->assertJsonPath('skipped_locked', []);
+        $this->assertSame('Hub v2', $b->fresh()->long_description);
         $this->assertSame('T', $b->fresh()->meta_title);
     }
 
