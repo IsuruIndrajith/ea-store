@@ -82,4 +82,29 @@ class QaLocksIgnoredTest extends TestCase
         $this->sync(['extended' => ['images' => [['url' => '/images/eas/hub.jpg']]]])->assertSuccessful();
         $this->assertSame('/images/eas/hub.jpg', Product::first()->extended['images'][0]['url']);
     }
+
+    public function test_fix1_create_takes_hub_extended_with_images(): void
+    {
+        $this->sync(['slug' => 'qa-new', 'extended' => ['images' => [['url' => '/images/eas/hub.jpg']], 'description_md' => 'D']])->assertSuccessful();
+        $e = Product::where('slug', 'qa-new')->first()->extended;
+        $this->assertSame('/images/eas/hub.jpg', $e['images'][0]['url']);
+        $this->assertSame('D', $e['description_md']);
+    }
+
+    public function test_fix1_remote_hub_images_not_downloaded_when_stored_exist(): void
+    {
+        \Illuminate\Support\Facades\Http::fake();
+        $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg']]]]);
+        $this->sync(['extended' => ['images' => [['url' => 'https://example.com/hub.jpg']]]])->assertSuccessful();
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->assertSame('/images/eas/x.jpg', Product::first()->extended['images'][0]['url']);
+    }
+
+    public function test_fix1_published_product_goes_to_pending_draft_unchanged(): void
+    {
+        $this->row(['status' => 'published', 'meta_title' => 'live', 'extended' => ['images' => [['url' => '/images/eas/x.jpg']]]]);
+        $this->sync(['meta_title' => 'HUBNEW'])->assertSuccessful();
+        $this->assertSame('live', Product::first()->meta_title);
+        $this->assertSame(1, \App\Models\ContentDraft::where('status', 'pending')->count());
+    }
 }
