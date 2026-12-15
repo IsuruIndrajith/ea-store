@@ -142,7 +142,7 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertSame(0, $p->eaCategories()->count());
     }
 
-    public function test_ac4_release_then_sync_overwrites(): void
+    public function test_ac4_locked_fields_stay_skipped_on_the_unpublished_path_and_no_release_action_exists(): void
     {
         $this->login();
         $p = $this->product(['locked_fields' => ['short_description', 'ea_categories']]);
@@ -153,20 +153,7 @@ class FilamentTaxonomyLockTest extends TestCase
             ->assertJsonPath('skipped_locked', ['short_description', 'ea_categories']);
         $this->assertSame('Old short', $p->refresh()->short_description);
 
-        $this->page($p)->assertSee('Release to ea-hub')
-            ->callAction('release', ['keys' => ['short_description']])
-            ->assertHasNoActionErrors();
-        $this->assertSame(['ea_categories'], $p->refresh()->locked_fields);
-
-        $this->withToken(self::KEY)->postJson('/api/internal/products/sync', $payload)
-            ->assertJsonPath('skipped_locked', ['ea_categories']);
-        $this->assertSame('From hub', $p->refresh()->short_description);
-    }
-
-    public function test_release_action_hidden_when_nothing_locked(): void
-    {
-        $this->login();
-        $this->page($this->product())->assertActionHidden('release');
+        $this->page($p)->assertActionDoesNotExist('release')->assertDontSee('Release to ea-hub');
     }
 
     public function test_ac11_rename_category_is_served_by_api_and_new_pair_is_listed(): void
