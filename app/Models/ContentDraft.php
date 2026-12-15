@@ -60,7 +60,7 @@ class ContentDraft extends Model
         }
         $col = self::jsonColumn($m);
         foreach ((array) ($p[$col] ?? []) as $k => $v) {
-            ($k !== 'images' || $col === 'content') && $out["$col.$k"] = $v;
+            ($k !== 'images' || $col === 'content') && ! ($col === 'content' && $k === 'editor_images') && $out["$col.$k"] = $v; // editor_images is editor-owned
         }
         // The live form prefers the top-level column over extended.short_description: keep both in step.
         if ($m instanceof Product && ! array_key_exists('short_description', $out) && array_key_exists('extended.short_description', $out)) {

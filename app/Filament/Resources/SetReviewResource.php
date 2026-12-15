@@ -98,6 +98,33 @@ class SetReviewResource extends Resource
                             ->columnSpanFull(),
                     ]),
 
+                Tabs\Tab::make('Set-file screenshots')
+                    ->icon('heroicon-o-camera')
+                    ->schema([
+                        Repeater::make('editor_images')
+                            ->label('Set-file screenshots')
+                            ->helperText('Your own screenshots, shown on the page before the ea-hub images. They are never overwritten when ea-hub resends the review.')
+                            ->schema([
+                                FileUpload::make('file')
+                                    ->label('Image')
+                                    ->image()
+                                    ->imagePreviewHeight('120')
+                                    ->disk('ea_images')
+                                    ->directory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
+                                    ->visibility('public')
+                                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                                    ->columnSpan(1),
+                                TextInput::make('alt_text')
+                                    ->label('Alt text')
+                                    ->placeholder('e.g. Set file inputs, XAUUSD M15')
+                                    ->columnSpan(1),
+                            ])
+                            ->columns(2)
+                            ->addActionLabel('Add screenshot')
+                            ->reorderable()
+                            ->columnSpanFull(),
+                    ]),
+
                 Tabs\Tab::make('Introduction')
                     ->icon('heroicon-o-document-text')
                     ->schema([
