@@ -17,7 +17,7 @@ trait HasWorkflowActions
 
         return $draft
             ? new HtmlString('<div data-testid="draft-waiting-banner" class="rounded-lg p-3" style="background-color:rgb(var(--warning-50));color:rgb(var(--warning-700));border:1px solid rgb(var(--warning-300))">New ea-hub content is waiting in a draft (received '
-                .e($draft->created_at?->format('Y-m-d H:i')).'). <a class="font-semibold underline" href="'
+                .e($draft->created_at?->timezone('Asia/Colombo')->format('Y-m-d H:i')).' Asia/Colombo, UTC+5:30). <a class="font-semibold underline" href="'
                 .e($this->getResource()::getUrl('draft', ['record' => $this->record])).'">Edit draft</a></div>')
             : null;
     }

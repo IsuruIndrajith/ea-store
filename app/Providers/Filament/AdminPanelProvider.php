@@ -27,7 +27,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName('ForexEA360 — Content')
+            ->brandName('Top10EA — Content')
             ->colors([
                 'primary' => Color::Teal,
             ])

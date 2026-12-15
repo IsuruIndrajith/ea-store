@@ -449,10 +449,11 @@ class ContentDraftTest extends TestCase
         $this->admin();
         $p = $this->live();
         $this->psync()->assertOk();
+        ContentDraft::query()->update(['created_at' => '2026-12-10 20:00:00']); // UTC; Colombo is +5:30, so the next day
 
         Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
             ->assertSee('New ea-hub content is waiting in a draft')
-            ->assertSee('received '.ContentDraft::first()->created_at->format('Y-m-d H:i'))
+            ->assertSee('received 2026-12-11 01:30 Asia/Colombo, UTC+5:30')
             ->assertSee(ProductResource::getUrl('draft', ['record' => $p]), false);
     }
 
