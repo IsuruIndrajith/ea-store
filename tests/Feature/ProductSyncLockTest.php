@@ -144,7 +144,7 @@ class ProductSyncLockTest extends TestCase
 
     // ─── P1-AC2 / AC3 / AC4 locks ────────────────────────────────────────────
 
-    public function test_ac2_locked_taxonomy_and_text_are_kept_and_reported(): void
+    public function test_ac2_locked_fields_set_does_not_block_taxonomy_and_text(): void
     {
         $p = $this->existing([
             'short_description' => 'QA EDITOR TEXT', 'thumbnail_url' => '/editor.jpg',
@@ -154,17 +154,16 @@ class ProductSyncLockTest extends TestCase
         $p->currencyPairs()->sync([CurrencyPair::where('slug', 'xauusd')->value('id')]);
 
         $r = $this->sync([
-            'ea_categories' => [], 'currency_pairs' => [], 'short_description' => 'hub', 'thumbnail_url' => '/hub.jpg',
+            'ea_categories' => ['source-code'], 'currency_pairs' => ['eurusd'], 'short_description' => 'hub', 'thumbnail_url' => '/hub.jpg',
         ])->assertSuccessful();
 
-        $this->assertEqualsCanonicalizing(['ea_categories', 'currency_pairs', 'short_description', 'thumbnail_url'], $r->json('skipped_locked'));
-        $this->assertSame(['forex-ea-mt4', 'forex-ea-mt5'], $this->cats());
-        $this->assertSame(['xauusd'], $this->pairs());
-        $this->assertDatabaseHas('products', ['slug' => 'qa-ea', 'short_description' => 'QA EDITOR TEXT', 'thumbnail_url' => '/editor.jpg']);
-        $r->assertJsonPath('data.short_description', 'QA EDITOR TEXT');
+        $r->assertJsonPath('skipped_locked', []);
+        $this->assertSame(['source-code'], $this->cats());
+        $this->assertSame(['eurusd'], $this->pairs());
+        $this->assertDatabaseHas('products', ['slug' => 'qa-ea', 'short_description' => 'hub', 'thumbnail_url' => '/hub.jpg']);
     }
 
-    public function test_ac2_locked_extended_subkeys_kept_rest_replaced(): void
+    public function test_ac2_locked_fields_set_does_not_block_extended_subkeys(): void
     {
         $this->existing([
             'extended' => ['description_md' => 'EDITOR MD', 'images' => [['url' => '/e.jpg']], 'short_description' => 'ed intro', 'other' => 'old'],
@@ -174,30 +173,22 @@ class ProductSyncLockTest extends TestCase
         $r = $this->sync(['extended' => ['description_md' => 'HUB MD', 'images' => [['url' => '/h.jpg']], 'short_description' => 'hub intro', 'other' => 'new']])
             ->assertSuccessful();
 
-        $this->assertEqualsCanonicalizing(['extended.description_md', 'extended.images'], $r->json('skipped_locked'));
+        $r->assertJsonPath('skipped_locked', []);
         $ext = Product::first()->extended;
-        $this->assertSame('EDITOR MD', $ext['description_md']);
-        $this->assertSame([['url' => '/e.jpg']], $ext['images']);
+        $this->assertSame('HUB MD', $ext['description_md']);
         $this->assertSame('hub intro', $ext['short_description']);
         $this->assertSame('new', $ext['other']);
     }
 
-    public function test_locked_short_description_also_keeps_extended_short_description(): void
+    public function test_fields_the_hub_does_not_send_are_untouched(): void
     {
-        $this->existing(['extended' => ['short_description' => 'ed'], 'locked_fields' => ['short_description']]);
+        $this->existing(['thumbnail_url' => '/editor.jpg', 'og_image' => '/og.jpg', 'locked_fields' => ['thumbnail_url']]);
 
-        $this->sync(['extended' => ['short_description' => 'hub', 'description_md' => 'x']])->assertSuccessful();
+        $this->sync()->assertSuccessful();
 
-        $this->assertEquals(['short_description' => 'ed', 'description_md' => 'x'], Product::first()->extended);
-    }
-
-    public function test_locked_extended_key_is_not_nulled_when_payload_has_no_extended(): void
-    {
-        $this->existing(['extended' => ['description_md' => 'EDITOR', 'old' => 1], 'locked_fields' => ['extended.description_md']]);
-
-        $this->sync()->assertSuccessful()->assertJsonPath('skipped_locked', []);
-
-        $this->assertSame(['description_md' => 'EDITOR'], Product::first()->extended);
+        $p = Product::first();
+        $this->assertSame('/editor.jpg', $p->thumbnail_url);
+        $this->assertSame('/og.jpg', $p->og_image);
     }
 
     public function test_ac3_unlocked_taxonomy_is_overwritten_by_hub(): void
@@ -208,20 +199,6 @@ class ProductSyncLockTest extends TestCase
         $this->sync(['ea_categories' => []])->assertSuccessful();
 
         $this->assertSame([], $this->cats());
-    }
-
-    public function test_ac4_released_key_is_overwritten_on_next_sync(): void
-    {
-        $p = $this->existing(['locked_fields' => ['ea_categories', 'short_description']]);
-        $p->eaCategories()->sync([EaCategory::where('slug', 'forex-ea-mt5')->value('id')]);
-        $this->sync(['ea_categories' => ['source-code'], 'short_description' => 'hub'])->assertSuccessful();
-        $this->assertSame(['forex-ea-mt5'], $this->cats());
-
-        $p->update(['locked_fields' => []]);
-        $this->sync(['ea_categories' => ['source-code'], 'short_description' => 'hub'])->assertSuccessful()->assertJsonPath('skipped_locked', []);
-
-        $this->assertSame(['source-code'], $this->cats());
-        $this->assertSame('hub', Product::first()->short_description);
     }
 
     public function test_sync_never_modifies_locked_fields_and_hub_owned_fields_are_never_locked(): void
@@ -275,14 +252,14 @@ class ProductSyncLockTest extends TestCase
             ->assertJsonPath('skipped_locked', [])->assertJsonPath('created_inactive', []);
     }
 
-    public function test_taxonomy_endpoint_respects_locks_unknown_group_and_404(): void
+    public function test_taxonomy_endpoint_ignores_locks_unknown_group_and_404(): void
     {
         $this->existing(['locked_fields' => ['ea_categories']]);
 
         $this->taxonomy('qa-ea', ['ea_categories' => ['source-code'], 'currency_pairs' => ['zzzusd']])->assertOk()
-            ->assertJsonPath('skipped_locked', ['ea_categories'])
+            ->assertJsonPath('skipped_locked', [])
             ->assertJsonPath('created_inactive.0.slug', 'zzzusd');
-        $this->assertSame([], $this->cats());
+        $this->assertSame(['source-code'], $this->cats());
 
         $this->taxonomy('qa-ea', ['currency_pairs' => ['xauusd'], 'ea_categories' => ['forex-ea']])->assertStatus(422);
 

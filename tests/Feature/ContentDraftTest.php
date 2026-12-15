@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\ProductResource;
 use App\Filament\Resources\ProductResource\Pages\EditProduct;
 use App\Filament\Resources\ProductResource\Pages\EditProductDraft;
 use App\Filament\Resources\ProductResource\Pages\ListProducts;
+use App\Filament\Resources\SetReviewResource;
 use App\Filament\Resources\SetReviewResource\Pages\EditSetReview;
 use App\Filament\Resources\SetReviewResource\Pages\EditSetReviewDraft;
 use App\Models\ContentDraft;
@@ -440,5 +442,52 @@ class ContentDraftTest extends TestCase
         $this->assertFalse(Schema::hasTable('content_drafts'));
         Artisan::call('migrate', ['--path' => $path]);
         $this->assertTrue(Schema::hasTable('content_drafts'));
+    }
+
+    public function test_product_edit_page_shows_a_draft_waiting_banner_linking_to_the_draft(): void
+    {
+        $this->admin();
+        $p = $this->live();
+        $this->psync()->assertOk();
+
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
+            ->assertSee('New ea-hub content is waiting in a draft')
+            ->assertSee('received '.ContentDraft::first()->created_at->format('Y-m-d H:i'))
+            ->assertSee(ProductResource::getUrl('draft', ['record' => $p]), false);
+    }
+
+    public function test_set_review_edit_page_shows_a_draft_waiting_banner_linking_to_the_draft(): void
+    {
+        $this->admin();
+        $r = $this->review();
+        $this->rsync()->assertOk();
+
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])
+            ->assertSee('New ea-hub content is waiting in a draft')
+            ->assertSee(SetReviewResource::getUrl('draft', ['record' => $r]), false);
+    }
+
+    public function test_no_banner_without_a_pending_draft_or_when_the_draft_is_not_pending(): void
+    {
+        $this->admin();
+        $r = $this->review();
+        $p = Product::first();
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertDontSee('waiting in a draft');
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertDontSee('waiting in a draft');
+
+        $this->psync()->assertOk();
+        $this->rsync()->assertOk();
+        ContentDraft::query()->update(['status' => 'discarded']);
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->assertDontSee('waiting in a draft');
+        Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertDontSee('waiting in a draft');
+    }
+
+    public function test_label_text_about_ea_hub_not_overwriting_is_gone(): void
+    {
+        foreach ([app_path(), resource_path()] as $dir) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $f) {
+                $this->assertStringNotContainsString('will not overwrite', file_get_contents($f->getPathname()), $f->getPathname());
+            }
+        }
     }
 }

@@ -77,7 +77,7 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertSame('/images/eas/qa-ea/t.png', $p->thumbnail_url);
     }
 
-    public function test_ac2_adding_mt4_and_changing_short_description_locks_both_and_shows_indicator(): void
+    public function test_ac2_adding_mt4_and_changing_short_description_saves_without_locking(): void
     {
         $this->login();
         $p = $this->product();
@@ -88,15 +88,15 @@ class FilamentTaxonomyLockTest extends TestCase
             ->set('data.ea_cat_groups.'.$group, [$this->cat('forex-ea-mt4'), $this->cat('forex-ea-mt5')])
             ->set('data.short_description', 'New short')
             ->call('save')->assertHasNoFormErrors()
-            ->assertSee('data-testid="locked-indicator"', false);
+            ->assertDontSee('data-testid="locked-indicator"', false);
 
         $p->refresh();
-        $this->assertEqualsCanonicalizing(['ea_categories', 'short_description'], $p->locked_fields);
+        $this->assertNull($p->locked_fields);
         $this->assertEqualsCanonicalizing(['forex-ea-mt4', 'forex-ea-mt5'], $p->eaCategories()->pluck('slug')->all());
         $this->assertSame('New short', $p->short_description);
     }
 
-    public function test_saving_meta_through_the_edit_page_locks_meta_fields(): void
+    public function test_saving_meta_through_the_edit_page_sets_no_lock(): void
     {
         $this->login();
         $p = $this->product();
@@ -107,11 +107,11 @@ class FilamentTaxonomyLockTest extends TestCase
             ->call('save')->assertHasNoFormErrors();
 
         $p->refresh();
-        $this->assertEqualsCanonicalizing(['meta_title', 'meta_description'], $p->locked_fields);
+        $this->assertNull($p->locked_fields);
         $this->assertSame('Editor title', $p->meta_title);
     }
 
-    public function test_pairs_description_and_gallery_locks_use_exact_keys(): void
+    public function test_pairs_description_and_gallery_edits_set_no_lock(): void
     {
         $this->login();
         $p = $this->product();
@@ -122,14 +122,11 @@ class FilamentTaxonomyLockTest extends TestCase
             ->set('data.gallery_images', [])
             ->call('save')->assertHasNoFormErrors();
 
-        $this->assertEqualsCanonicalizing(
-            ['currency_pairs', 'extended.description_md', 'extended.images'],
-            $p->refresh()->locked_fields
-        );
+        $this->assertNull($p->refresh()->locked_fields);
         $this->assertSame(['eurusd'], $p->currencyPairs()->pluck('slug')->all());
     }
 
-    public function test_unchecking_all_categories_is_a_real_change(): void
+    public function test_unchecking_all_categories_clears_them_without_a_lock(): void
     {
         $this->login();
         $p = $this->product();
@@ -138,11 +135,11 @@ class FilamentTaxonomyLockTest extends TestCase
 
         $this->page($p)->set('data.ea_cat_groups.'.$group, [])->call('save');
 
-        $this->assertSame(['ea_categories'], $p->refresh()->locked_fields);
+        $this->assertNull($p->refresh()->locked_fields);
         $this->assertSame(0, $p->eaCategories()->count());
     }
 
-    public function test_ac4_locked_fields_stay_skipped_on_the_unpublished_path_and_no_release_action_exists(): void
+    public function test_ac4_unpublished_path_takes_hub_values_even_when_locked_fields_is_set_and_no_release_action_exists(): void
     {
         $this->login();
         $p = $this->product(['locked_fields' => ['short_description', 'ea_categories']]);
@@ -150,8 +147,9 @@ class FilamentTaxonomyLockTest extends TestCase
             'price_cents' => 4900, 'sale_price_cents' => 4900, 'short_description' => 'From hub', 'ea_categories' => ['forex-ea-mt4']];
 
         $this->withToken(self::KEY)->postJson('/api/internal/products/sync', $payload)
-            ->assertJsonPath('skipped_locked', ['short_description', 'ea_categories']);
-        $this->assertSame('Old short', $p->refresh()->short_description);
+            ->assertJsonPath('skipped_locked', []);
+        $this->assertSame('From hub', $p->refresh()->short_description);
+        $this->assertSame(['forex-ea-mt4'], $p->eaCategories()->pluck('slug')->all());
 
         $this->page($p)->assertActionDoesNotExist('release')->assertDontSee('Release to ea-hub');
     }
@@ -201,7 +199,7 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->assertFalse(CurrencyPairResource::canDelete($c));
     }
 
-    public function test_bug4_hub_hosted_gallery_rows_survive_unrelated_save_and_do_not_lock_images(): void
+    public function test_bug4_hub_hosted_gallery_rows_survive_unrelated_save(): void
     {
         $this->login();
         $hub = ['url' => '/images/eas/hub-only/x.png', 'alt_text' => 'H', 'caption' => 'H', 'section' => 'overview'];
@@ -215,13 +213,13 @@ class FilamentTaxonomyLockTest extends TestCase
             ->call('save')->assertHasNoFormErrors();
 
         $p->refresh();
-        $this->assertSame(['ea_categories', 'short_description'], $p->locked_fields);
+        $this->assertNull($p->locked_fields);
         $this->assertSame([$hub], $p->extended['images']);
         $p->update(['status' => 'published']);
         $this->getJson('/api/products/qa-ea')->assertOk()->assertJsonCount(1, 'data.extended.images');
     }
 
-    public function test_bug4_real_gallery_edit_locks_images_and_keeps_hub_rows(): void
+    public function test_bug4_real_gallery_edit_keeps_hub_rows_and_sets_no_lock(): void
     {
         $this->login();
         $hub = ['url' => '/images/eas/hub-only/x.png', 'alt_text' => 'H', 'caption' => 'H', 'section' => 'overview'];
@@ -233,7 +231,7 @@ class FilamentTaxonomyLockTest extends TestCase
         $this->page($p)->set('data.gallery_images', [])->call('save')->assertHasNoFormErrors();
 
         $p->refresh();
-        $this->assertSame(['extended.images'], $p->locked_fields);
+        $this->assertNull($p->locked_fields);
         $this->assertSame([$hub], $p->extended['images']);
     }
 }
