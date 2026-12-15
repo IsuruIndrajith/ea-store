@@ -71,7 +71,7 @@ class BundleResource extends Resource
             $ro(TextInput::make('slug')),
             $ro(TextInput::make('type')),
             Textarea::make('short_description')->rows(3)->columnSpanFull(),
-            Textarea::make('long_description')->rows(12)->columnSpanFull()->helperText('Markdown. Editing locks it against ea-hub overwrites.'),
+            Textarea::make('long_description')->rows(12)->columnSpanFull()->helperText('Markdown.'),
             TextInput::make('image_url')->url()->rule('url:http,https')->maxLength(500)->helperText('Absolute image URL.'),
             TextInput::make('meta_title')->maxLength(255),
             Textarea::make('meta_description')->rows(2),
@@ -119,7 +119,6 @@ class BundleResource extends Resource
                 Tables\Columns\IconColumn::make('is_published')->label('Published')->boolean(),
                 Tables\Columns\TextColumn::make('warnings')->label('Warnings')->badge()->color('warning')
                     ->getStateUsing(fn (Bundle $record) => self::badges($record)),
-                Tables\Columns\TextColumn::make('locked_fields')->label('Locked')->formatStateUsing(fn ($state) => implode(', ', (array) $state)),
             ])->actions([Tables\Actions\EditAction::make()])->defaultSort('name');
     }
 

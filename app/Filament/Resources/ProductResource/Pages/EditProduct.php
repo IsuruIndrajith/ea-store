@@ -45,7 +45,6 @@ class EditProduct extends EditRecord
                     $this->fillForm();
                     Notification::make()->success()->title('EA ID changed')->send();
                 }),
-            $this->releaseAction(),
         ];
     }
 
@@ -121,15 +120,7 @@ class EditProduct extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        // ── Locks: add a key only when its value really changed vs the stored one ──
-        $locked = $this->record->locked_fields ?? [];
         $stored = $this->record->extended ?? [];
-        $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
-        $lock = function (string $key, bool $changed) use (&$locked) {
-            if ($changed && ! in_array($key, $locked, true)) {
-                $locked[] = $key;
-            }
-        };
 
         // Only compare what the tab shows; ids it cannot show (inactive rows) are kept as they are.
         [$shownCats, $shownPairs] = $this->shownIds();
@@ -138,19 +129,11 @@ class EditProduct extends EditRecord
         $newPairs = $ids($data['currency_pair_ids'] ?? []);
         $haveCats = $this->record->eaCategories()->pluck('ea_categories.id')->all();
         $havePairs = $this->record->currencyPairs()->pluck('currency_pairs.id')->all();
-        $lock('ea_categories', $newCats !== $ids(array_intersect($haveCats, $shownCats)));
-        $lock('currency_pairs', $newPairs !== $ids(array_intersect($havePairs, $shownPairs)));
         $this->taxonomyToSave = [
             'cats' => array_values(array_unique([...array_diff($haveCats, $shownCats), ...$newCats])),
             'pairs' => array_values(array_unique([...array_diff($havePairs, $shownPairs), ...$newPairs])),
         ];
         unset($data['ea_cat_groups'], $data['currency_pair_ids']);
-
-        $lock('slug', ($data['slug'] ?? $this->record->slug) !== $this->record->slug);
-        $lock('short_description', $norm($data['short_description'] ?? '') !== $norm($this->record->short_description ?? $stored['short_description'] ?? ''));
-        $lock('meta_title', $norm($data['meta_title'] ?? '') !== $norm($this->record->meta_title));
-        $lock('meta_description', $norm($data['meta_description'] ?? '') !== $norm($this->record->meta_description));
-        $lock('extended.description_md', $norm($data['description_md'] ?? '') !== $norm($stored['description_md'] ?? ''));
 
         $rows = fn ($list) => collect($list)
             ->map(fn ($r) => [$r['file'] ?? '', (string) ($r['alt_text'] ?? ''), $r['section'] ?? 'overview'])
@@ -165,15 +148,9 @@ class EditProduct extends EditRecord
         $disk = Storage::disk('ea_images');
         $onDisk = fn (array $r) => $r[0] !== '' && $disk->exists($r[0]);
         $visibleStored = collect($rows($storedRows))->filter($onDisk)->values()->all();
+        $galleryChanged = $rows($data['gallery_images'] ?? []) !== $visibleStored;
         $this->hiddenImages = collect($stored['images'] ?? [])
             ->filter(fn ($i) => ! $onDisk([preg_replace('#^/images/eas/#', '', $i['url'] ?? '')]))->values()->all();
-        $galleryChanged = $rows($data['gallery_images'] ?? []) !== $visibleStored;
-        $lock('extended.images', $galleryChanged);
-
-        if ($thumb = $data['thumbnail_file'] ?? null) {
-            $lock('thumbnail_url', ltrim($thumb, '/') !== preg_replace('#^images/eas/#', '', ltrim((string) $this->record->thumbnail_url, '/')));
-        }
-        $data['locked_fields'] = $locked ?: null;
 
         // ── Short Description ─────────────────────────────────────────────────
         // Write to both the top-level column and extended, so the API always finds it.

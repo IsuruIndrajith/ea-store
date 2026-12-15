@@ -9,7 +9,7 @@ use App\Support\ReservedSegments;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Applies ea_categories / currency_pairs slug lists to a product, honouring locked_fields. */
+/** Applies ea_categories / currency_pairs slug lists to a product. */
 class TaxonomySync
 {
     public const RULES = [
@@ -41,48 +41,39 @@ class TaxonomySync
         }
     }
 
-    /** @return array{skipped_locked: list<string>, created_inactive: list<array<string, mixed>>} */
-    public static function apply(Product $product, array $data, array $locked): array
+    /** @return array{skipped_locked: list<never>, created_inactive: list<array<string, mixed>>} */
+    public static function apply(Product $product, array $data): array
     {
-        $skipped = [];
         $created = [];
 
         if (array_key_exists('ea_categories', $data)) {
-            if (in_array('ea_categories', $locked, true)) {
-                $skipped[] = 'ea_categories';
-            } else {
-                $ids = collect($data['ea_categories'])->unique()->map(function (string $slug) use (&$created) {
-                    $row = EaCategory::firstOrCreate(['slug' => $slug], [
-                        'path' => $slug, 'name' => Str::headline($slug), 'is_active' => false,
-                    ]);
-                    if ($row->wasRecentlyCreated) {
-                        $created[] = ['type' => 'ea_category', 'slug' => $row->slug, 'path' => $row->path, 'name' => $row->name, 'is_active' => false];
-                    }
+            $ids = collect($data['ea_categories'])->unique()->map(function (string $slug) use (&$created) {
+                $row = EaCategory::firstOrCreate(['slug' => $slug], [
+                    'path' => $slug, 'name' => Str::headline($slug), 'is_active' => false,
+                ]);
+                if ($row->wasRecentlyCreated) {
+                    $created[] = ['type' => 'ea_category', 'slug' => $row->slug, 'path' => $row->path, 'name' => $row->name, 'is_active' => false];
+                }
 
-                    return $row->id;
-                });
-                $product->eaCategories()->sync($ids->all());
-            }
+                return $row->id;
+            });
+            $product->eaCategories()->sync($ids->all());
         }
 
         if (array_key_exists('currency_pairs', $data)) {
-            if (in_array('currency_pairs', $locked, true)) {
-                $skipped[] = 'currency_pairs';
-            } else {
-                $ids = collect($data['currency_pairs'])->unique()->map(function (string $slug) use (&$created) {
-                    $row = CurrencyPair::firstOrCreate(['slug' => $slug], [
-                        'symbol' => strtoupper($slug), 'is_active' => false,
-                    ]);
-                    if ($row->wasRecentlyCreated) {
-                        $created[] = ['type' => 'currency_pair', 'slug' => $row->slug, 'symbol' => $row->symbol, 'name' => $row->symbol, 'is_active' => false];
-                    }
+            $ids = collect($data['currency_pairs'])->unique()->map(function (string $slug) use (&$created) {
+                $row = CurrencyPair::firstOrCreate(['slug' => $slug], [
+                    'symbol' => strtoupper($slug), 'is_active' => false,
+                ]);
+                if ($row->wasRecentlyCreated) {
+                    $created[] = ['type' => 'currency_pair', 'slug' => $row->slug, 'symbol' => $row->symbol, 'name' => $row->symbol, 'is_active' => false];
+                }
 
-                    return $row->id;
-                });
-                $product->currencyPairs()->sync($ids->all());
-            }
+                return $row->id;
+            });
+            $product->currencyPairs()->sync($ids->all());
         }
 
-        return ['skipped_locked' => $skipped, 'created_inactive' => $created];
+        return ['skipped_locked' => [], 'created_inactive' => $created];
     }
 }

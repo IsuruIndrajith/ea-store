@@ -3,10 +3,8 @@
 namespace App\Filament\Resources\BundleResource\Pages;
 
 use App\Filament\Resources\BundleResource;
-use App\Models\Bundle;
 use App\Services\CheckoutUrlBuilder;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
@@ -20,10 +18,7 @@ class EditBundle extends EditRecord
 
     public function getSubheading(): string|Htmlable|null
     {
-        $locked = $this->record->locked_fields ?? [];
-        $html = $locked
-            ? '<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'.e(implode(', ', $locked)).'</strong></span>'
-            : '';
+        $html = '';
         if ($this->record->skipped_items) {
             $html .= '<div data-testid="unknown-eas">Unknown EAs (not in the store, skipped on last sync): <strong>'
                 .e(implode(', ', $this->record->skipped_items)).'</strong></div>';
@@ -74,22 +69,6 @@ class EditBundle extends EditRecord
                     $this->record->setPublished(false, auth()->user());
                     Notification::make()->success()->title('Unpublished')->send();
                 }),
-            Action::make('release')
-                ->label('Release to ea-hub')
-                ->icon('heroicon-o-lock-open')
-                ->color('warning')
-                ->visible(fn () => ! empty($this->record->locked_fields))
-                ->requiresConfirmation()
-                ->modalDescription('The selected fields will be overwritten by ea-hub on its next publish.')
-                ->form([
-                    CheckboxList::make('keys')->label('Locked fields to release')->required()
-                        ->options(fn () => collect($this->record->locked_fields ?? [])->mapWithKeys(fn ($k) => [$k => $k])->all()),
-                ])
-                ->action(function (array $data) {
-                    $left = array_values(array_diff($this->record->locked_fields ?? [], $data['keys']));
-                    $this->record->update(['locked_fields' => $left ?: null]);
-                    $this->record->refresh();
-                }),
         ];
     }
 
@@ -106,25 +85,10 @@ class EditBundle extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
-        $locked = $this->record->locked_fields ?? [];
-        $lock = function (string $k) use (&$locked) {
-            in_array($k, $locked, true) || $locked[] = $k;
-        };
-        foreach (array_diff(Bundle::LOCKABLE, ['items', 'plans']) as $k) {
-            if (array_key_exists($k, $data) && $norm($data[$k]) !== $norm($this->record->$k)) {
-                $lock($k);
-            }
-        }
-
         // Included EAs: compare the ordered product-ID list.
         $newIds = array_values(array_map('intval', array_column($data['item_rows'] ?? [], 'product_id')));
-        $oldIds = $this->record->products->pluck('id')->map(fn ($i) => (int) $i)->values()->all();
         unset($data['item_rows']);
         $this->pendingItemIds = $newIds;
-        if ($newIds !== $oldIds) {
-            $lock('items');
-        }
 
         // Plans: compare normalised arrays (price entered in dollars, stored in cents).
         if (array_key_exists('plans', $data)) {
@@ -132,12 +96,8 @@ class EditBundle extends EditRecord
                 'label' => trim($p['label']), 'variation_id' => (string) $p['variation_id'],
                 'price_cents' => ($p['price'] ?? '') === '' || $p['price'] === null ? null : (int) round($p['price'] * 100),
             ])->values()->all();
-            if ($plans !== ($this->record->plans ?? [])) {
-                $lock('plans');
-            }
             $data['plans'] = $plans ?: null;
         }
-        $data['locked_fields'] = $locked ?: null;
 
         return $data;
     }

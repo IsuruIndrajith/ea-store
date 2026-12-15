@@ -169,14 +169,14 @@ class DraftWorkflowTest extends TestCase
 
     // ─── AC11 re-import ──────────────────────────────────────────────────────
 
-    public function test_ac11_draft_reimport_updates_untouched_fields_and_skips_locked_ones(): void
+    public function test_ac11_draft_reimport_takes_hub_values_even_when_locked_fields_is_set(): void
     {
         $this->product(['external_id' => 'ea-hub:ea:1', 'locked_fields' => ['meta_title']]);
 
-        $r = $this->sync(['name' => 'New name'])->assertSuccessful();
+        $r = $this->sync(['name' => 'New name', 'meta_title' => 'Hub title'])->assertSuccessful();
 
-        $this->assertDatabaseHas('products', ['name' => 'New name', 'meta_title' => 'SEO title', 'meta_description' => 'Hub desc', 'status' => 'draft']);
-        $this->assertContains('meta_title', $r->json('skipped_locked'));
+        $this->assertDatabaseHas('products', ['name' => 'New name', 'meta_title' => 'Hub title', 'meta_description' => 'Hub desc', 'status' => 'draft']);
+        $this->assertNotContains('meta_title', $r->json('skipped_locked'));
     }
 
     /** @dataProvider frozenStatuses */
@@ -313,14 +313,14 @@ class DraftWorkflowTest extends TestCase
 
     // ─── AC16 slug ───────────────────────────────────────────────────────────
 
-    public function test_ac16_slug_editable_before_first_publish_and_locks_itself(): void
+    public function test_ac16_slug_editable_before_first_publish_and_sets_no_lock(): void
     {
         $this->actingAs($this->user(true));
         $p = $this->product();
         Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])
             ->fillForm(['slug' => 'new-slug'])->call('save')->assertHasNoFormErrors();
         $this->assertSame('new-slug', $p->fresh()->slug);
-        $this->assertContains('slug', $p->fresh()->locked_fields);
+        $this->assertNull($p->fresh()->locked_fields);
     }
 
     public function test_ac16_slug_is_validated(): void

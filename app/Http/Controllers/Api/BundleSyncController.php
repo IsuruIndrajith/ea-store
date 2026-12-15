@@ -54,10 +54,8 @@ class BundleSyncController extends Controller
         return DB::transaction(function () use ($data) {
             $bundle = Bundle::firstOrNew(['hub_id' => $data['hub_id']]);
             $bundle->exists || $bundle->is_published = false; // new records land unpublished; existing keep the store value
-            $locked = $bundle->locked_fields ?? [];
-            $skippedLocked = [];
 
-            // Absent key = untouched; hub-owned keys always written when present.
+            // Absent key = untouched (e.g. image_url when the hub has none); keys present always win.
             foreach (['type', 'name', 'slug', 'price_cents'] as $k) {
                 if (array_key_exists($k, $data)) {
                     $bundle->$k = $data[$k];
@@ -67,9 +65,11 @@ class BundleSyncController extends Controller
                 if (! array_key_exists($k, $data)) {
                     continue;
                 }
-                if (in_array($k, $locked, true)) {
-                    $skippedLocked[] = $k;
-                } elseif ($k !== 'items') {
+                // Editor image wins over the hub image on resync, like product extended.images.
+                if ($k === 'image_url' && filled($bundle->image_url)) {
+                    continue;
+                }
+                if ($k !== 'items') {
                     $bundle->$k = $k === 'plans' ? array_map(fn ($p) => [
                         'label' => $p['label'], 'variation_id' => (string) $p['variation_id'], 'price_cents' => $p['price_cents'] ?? null,
                     ], $data['plans'] ?? []) ?: null : $data[$k];
@@ -85,7 +85,7 @@ class BundleSyncController extends Controller
                     ? $sync[$ids[$item['ea_slug']]] = ['position' => $item['position']]
                     : $skipped[] = $item['ea_slug'];
             }
-            $applyItems = array_key_exists('items', $data) && ! in_array('items', $locked, true);
+            $applyItems = array_key_exists('items', $data);
             if ($applyItems) {
                 $bundle->skipped_items = array_values(array_unique($skipped));
                 if ($skipped) {
@@ -101,7 +101,7 @@ class BundleSyncController extends Controller
                 'data' => ['hub_id' => $bundle->hub_id, 'slug' => $bundle->slug, 'type' => $bundle->type,
                     'is_published' => $bundle->is_published, 'locked_fields' => $bundle->locked_fields ?? []],
                 'skipped_items' => $applyItems ? array_values(array_unique($skipped)) : [],
-                'skipped_locked' => $skippedLocked,
+                'skipped_locked' => [], // kept for ea-hub; locks no longer exist
             ]);
         });
     }

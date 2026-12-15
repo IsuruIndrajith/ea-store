@@ -4,21 +4,21 @@ namespace App\Filament\Concerns;
 
 use App\Models\ContentDraft;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 
-/** Header actions and lock indicator for an EditRecord page whose model uses HasPublishWorkflow and has locked_fields. */
+/** Header actions and the draft-waiting banner for an EditRecord page whose model uses HasPublishWorkflow. */
 trait HasWorkflowActions
 {
     public function getSubheading(): string|Htmlable|null
     {
-        $locked = $this->record->locked_fields ?? [];
+        $draft = ContentDraft::pendingFor($this->record);
 
-        return $locked
-            ? new HtmlString('<span data-testid="locked-indicator">Locked (ea-hub will not overwrite): <strong>'
-                .e(implode(', ', $locked)).'</strong></span>')
+        return $draft
+            ? new HtmlString('<div data-testid="draft-waiting-banner" class="rounded-lg p-3" style="background-color:rgb(var(--warning-50));color:rgb(var(--warning-700));border:1px solid rgb(var(--warning-300))">New ea-hub content is waiting in a draft (received '
+                .e($draft->created_at?->timezone('Asia/Colombo')->format('Y-m-d H:i')).' Asia/Colombo, UTC+5:30). <a class="font-semibold underline" href="'
+                .e($this->getResource()::getUrl('draft', ['record' => $this->record])).'">Edit draft</a></div>')
             : null;
     }
 
@@ -56,25 +56,5 @@ trait HasWorkflowActions
                 ->visible(fn () => ContentDraft::pendingFor($this->record) !== null)
                 ->url(fn () => $this->getResource()::getUrl('draft', ['record' => $this->record])),
         ];
-    }
-
-    protected function releaseAction(): Action
-    {
-        return Action::make('release')
-            ->label('Release to ea-hub')
-            ->icon('heroicon-o-lock-open')
-            ->color('warning')
-            ->visible(fn () => ! empty($this->record->locked_fields))
-            ->requiresConfirmation()
-            ->modalDescription('The selected fields will be overwritten by ea-hub on its next publish.')
-            ->form([
-                CheckboxList::make('keys')->label('Locked fields to release')->required()
-                    ->options(fn () => collect($this->record->locked_fields ?? [])->mapWithKeys(fn ($k) => [$k => $k])->all()),
-            ])
-            ->action(function (array $data) {
-                $left = array_values(array_diff($this->record->locked_fields ?? [], $data['keys']));
-                $this->record->update(['locked_fields' => $left ?: null]);
-                $this->record->refresh();
-            });
     }
 }

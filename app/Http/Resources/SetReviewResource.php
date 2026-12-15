@@ -17,6 +17,20 @@ class SetReviewResource extends JsonResource
         return rtrim(config('app.url'), '/').'/'.ltrim($url, '/');
     }
 
+    private function contentWithAbsoluteImages(): mixed
+    {
+        $content = $this->content;
+        if (is_array($content) && is_array($content['images'] ?? null)) {
+            foreach ($content['images'] as $i => $img) {
+                if (is_array($img) && is_string($img['url'] ?? null)) {
+                    $content['images'][$i]['url'] = self::absUrl($img['url']);
+                }
+            }
+        }
+
+        return $content;
+    }
+
     public function toArray(Request $request): array
     {
         return Mql5Scrub::clean([
@@ -32,7 +46,7 @@ class SetReviewResource extends JsonResource
             'og_image' => ProductResource::ogImageUrl($this->og_image),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'is_published' => $this->is_published,
-            'content' => $this->content,
+            'content' => $this->contentWithAbsoluteImages(),
         ]);
     }
 }

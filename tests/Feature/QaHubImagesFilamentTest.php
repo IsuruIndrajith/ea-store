@@ -106,7 +106,7 @@ class QaHubImagesFilamentTest extends TestCase
         $p->refresh();
         $this->assertCount(4, $p->extended['images'], 'exactly +1');
         $this->assertSame(4, count(array_unique(array_column($p->extended['images'], 'url'))), 'no duplicate urls');
-        $this->assertContains('extended.images', $p->locked_fields);
+        $this->assertNull($p->locked_fields, 'editor gallery edits set no lock');
     }
 
     public function test_hidden_failed_download_row_survives_save_unchanged_and_add(): void
@@ -133,7 +133,7 @@ class QaHubImagesFilamentTest extends TestCase
         $this->assertCount(5, $p->fresh()->extended['images']);
     }
 
-    public function test_locked_gallery_not_overwritten_by_republish(): void
+    public function test_republish_keeps_an_editor_edited_gallery(): void
     {
         $this->sync($this->imgs());
         $p = Product::first();
@@ -147,7 +147,6 @@ class QaHubImagesFilamentTest extends TestCase
         // hub republish with a different image set + a changed description
         $this->sync([['url' => self::HUB.'/storage/9/z.png', 'alt_text' => 'Z', 'section' => 'overview']]);
         $this->assertSame($edited, $p->fresh()->extended['images']);
-        $this->assertContains('extended.images', $p->fresh()->locked_fields);
     }
 
     public function test_republish_unlocked_gallery_has_no_duplicates_and_filament_still_opens(): void

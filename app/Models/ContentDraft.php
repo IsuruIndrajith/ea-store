@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Regenerated hub content for a LIVE Product or SetReview, held beside it until an admin publishes it.
- * data = editor working copy; generated = last payload; edited_fields = keys the editor changed;
- * regenerated_fields = edited keys for which a newer generated text exists. Max one pending per draftable.
+ * data = editor working copy; generated = last payload. Every key ea-hub sends replaces data. Max one pending per draftable.
  */
 class ContentDraft extends Model
 {
@@ -24,7 +23,7 @@ class ContentDraft extends Model
 
     protected function casts(): array
     {
-        return ['generated' => 'array', 'data' => 'array', 'edited_fields' => 'array', 'regenerated_fields' => 'array'];
+        return ['generated' => 'array', 'data' => 'array'];
     }
 
     public function draftable(): MorphTo
@@ -45,7 +44,7 @@ class ContentDraft extends Model
 
     /**
      * Payload -> flat field map. Never taken: slug (kept as slug_suggestion), sku, checkout IDs, categories,
-     * taxonomy, images, thumbnail, og_image.
+     * taxonomy, product images, thumbnail, og_image. Set-review content.images is kept.
      */
     public static function extract(Model $m, array $p): array
     {
@@ -61,7 +60,7 @@ class ContentDraft extends Model
         }
         $col = self::jsonColumn($m);
         foreach ((array) ($p[$col] ?? []) as $k => $v) {
-            $k !== 'images' && $out["$col.$k"] = $v;
+            ($k !== 'images' || $col === 'content') && $out["$col.$k"] = $v;
         }
         // The live form prefers the top-level column over extended.short_description: keep both in step.
         if ($m instanceof Product && ! array_key_exists('short_description', $out) && array_key_exists('extended.short_description', $out)) {
@@ -71,43 +70,16 @@ class ContentDraft extends Model
         return $out;
     }
 
-    private static function liveValue(Model $m, string $k): mixed
-    {
-        $col = self::jsonColumn($m);
-
-        return $k === 'slug_suggestion' ? $m->slug : (str_starts_with($k, "$col.") ? ($m->{$col}[substr($k, strlen($col) + 1)] ?? null) : $m->{$k});
-    }
-
-    /** Locked on the live row (an editor changed it there): ea-hub text never replaces it without an explicit edit in the draft. */
-    private static function isLocked(Model $m, string $k): bool
-    {
-        return in_array($k === 'extended.short_description' ? 'short_description' : $k, $m->locked_fields ?? [], true);
-    }
-
-    /** Store (or merge into) the pending draft. Edited fields keep the editor's value and are flagged when newer text arrives. */
+    /** Store (or merge into) the pending draft. Every key ea-hub sends replaces the draft value, locked or edited; keys not sent stay. */
     public static function receive(Model $m, ?string $externalId, array $payload): self
     {
         $gen = self::extract($m, $payload);
 
         return DB::transaction(function () use ($m, $externalId, $gen) {
             $m->newQuery()->whereKey($m->getKey())->lockForUpdate()->first(); // serialises concurrent syncs: one pending draft per row
-            $d = self::pendingFor($m) ?? new self(['draftable_type' => $m->getMorphClass(), 'draftable_id' => $m->getKey(), 'status' => self::PENDING, 'data' => [], 'edited_fields' => [], 'regenerated_fields' => []]);
-            $edited = $d->edited_fields ?? [];
-            $data = $d->data ?? [];
-            $regen = $d->regenerated_fields ?? [];
-            foreach ($gen as $k => $v) {
-                if (in_array($k, $edited, true)) {
-                    $v !== ($d->generated[$k] ?? null) && $regen[] = $k;
-                } elseif (self::isLocked($m, $k)) {
-                    // What the draft shows is what goes live: the live value stays, the new text is flagged.
-                    $data[$k] = self::liveValue($m, $k);
-                    $v !== $data[$k] && $regen[] = $k;
-                } else {
-                    $data[$k] = $v;
-                }
-            }
-            $d->fill(['external_id' => $externalId, 'generated' => $gen, 'data' => $data, 'regenerated_fields' => array_values(array_unique($regen))])->save();
-            Log::info('content draft received', ['draft_id' => $d->id, 'type' => $d->draftable_type, 'id' => $d->draftable_id, 'external_id' => $externalId, 'regenerated_over_edits' => $regen]);
+            $d = self::pendingFor($m) ?? new self(['draftable_type' => $m->getMorphClass(), 'draftable_id' => $m->getKey(), 'status' => self::PENDING, 'data' => []]);
+            $d->fill(['external_id' => $externalId, 'generated' => $gen, 'data' => array_replace($d->data ?? [], $gen)])->save();
+            Log::info('content draft received', ['draft_id' => $d->id, 'type' => $d->draftable_type, 'id' => $d->draftable_id, 'external_id' => $externalId]);
 
             return $d;
         });
@@ -121,15 +93,14 @@ class ContentDraft extends Model
             : ['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url', 'og_image', 'robots'];
     }
 
-    /** Fill $m from the draft data. Locks only apply to the real publish (the draft itself is the editor's working copy). */
-    private function fillFromData(Model $m, bool $respectLocks): void
+    /** Fill $m from the draft data (slug travels separately). */
+    private function fillFromData(Model $m): void
     {
         $col = self::jsonColumn($m);
-        $edited = $this->edited_fields ?? [];
         $upd = [];
         $json = $m->{$col} ?? [];
         foreach ($this->data ?? [] as $k => $v) {
-            if ($k === 'slug_suggestion' || ($respectLocks && self::isLocked($m, $k) && ! in_array($k, $edited, true))) {
+            if ($k === 'slug_suggestion') {
                 continue;
             }
             str_starts_with($k, "$col.") ? $json[substr($k, strlen($col) + 1)] = $v : $upd[$k] = $v;
@@ -142,18 +113,18 @@ class ContentDraft extends Model
     public function shadow(): Model
     {
         $m = clone $this->draftable;
-        $this->fillFromData($m, false);
+        $this->fillFromData($m);
         $m->slug = $this->data['slug_suggestion'] ?? $m->slug;
 
         return $m;
     }
 
-    /** Store the live edit form's output (page-level $data after packing) into the draft; track edited and regenerated fields. */
+    /** Store the live edit form's output (page-level $data after packing) into the draft. */
     public function saveFromForm(array $form): void
     {
         $live = $this->draftable;
         $col = self::jsonColumn($live);
-        $old = $data = $this->data ?? [];
+        $data = $this->data ?? [];
         foreach ($this->editableColumns($live) as $k) {
             array_key_exists($k, $form) && $data[$k] = $form[$k];
         }
@@ -161,27 +132,17 @@ class ContentDraft extends Model
         foreach ((array) ($form[$col] ?? []) as $k => $v) {
             $data["$col.$k"] = $v;
         }
-        $norm = fn ($v) => json_encode(in_array($v, [null, '', []], true) ? '' : $v);
-        $base = function (string $k) use ($live) {
-            return ! self::isLocked($live, $k) && array_key_exists($k, $this->generated ?? []) ? $this->generated[$k] : self::liveValue($live, $k);
-        };
-        $changed = array_keys(array_filter($data, fn ($v, $k) => $norm($v) !== $norm($old[$k] ?? null), ARRAY_FILTER_USE_BOTH));
-        $this->update([
-            'data' => $data,
-            'edited_fields' => array_keys(array_filter($data, fn ($v, $k) => $norm($v) !== $norm($base($k)), ARRAY_FILTER_USE_BOTH)),
-            'regenerated_fields' => array_values(array_diff($this->regenerated_fields ?? [], $changed)),
-        ]);
+        $this->update(['data' => $data]);
     }
 
-    /** Merge data into the live row (locked fields skipped unless the editor edited them in the draft), run the gate, save, mark published. */
+    /** Merge data into the live row (slug only if the editor changed the suggestion), run the gate, save, mark published. */
     public function publish(): void
     {
         $live = $this->draftable;
-        $edited = $this->edited_fields ?? [];
-        $this->fillFromData($live, true);
+        $this->fillFromData($live);
 
         $slug = $this->data['slug_suggestion'] ?? null;
-        if ($slug && $slug !== $live->slug && in_array('slug_suggestion', $edited, true) && ($live instanceof Product || $live->published_at === null)) {
+        if ($slug && $slug !== $live->slug && $slug !== ($this->generated['slug_suggestion'] ?? null) && ($live instanceof Product || $live->published_at === null)) {
             if (! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug) || $live::where('slug', $slug)->whereKeyNot($live->id)->exists()) {
                 throw new \DomainException("The suggested slug \"$slug\" is invalid or already used.");
             }
