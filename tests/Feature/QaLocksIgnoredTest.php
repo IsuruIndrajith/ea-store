@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ContentDraft;
 use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /** Independent QA probes: locked_fields vs hub content, extended handling on the store() path. */
@@ -93,10 +95,10 @@ class QaLocksIgnoredTest extends TestCase
 
     public function test_fix1_remote_hub_images_not_downloaded_when_stored_exist(): void
     {
-        \Illuminate\Support\Facades\Http::fake();
+        Http::fake();
         $this->row(['extended' => ['images' => [['url' => '/images/eas/x.jpg']]]]);
         $this->sync(['extended' => ['images' => [['url' => 'https://example.com/hub.jpg']]]])->assertSuccessful();
-        \Illuminate\Support\Facades\Http::assertNothingSent();
+        Http::assertNothingSent();
         $this->assertSame('/images/eas/x.jpg', Product::first()->extended['images'][0]['url']);
     }
 
@@ -105,6 +107,6 @@ class QaLocksIgnoredTest extends TestCase
         $this->row(['status' => 'published', 'meta_title' => 'live', 'extended' => ['images' => [['url' => '/images/eas/x.jpg']]]]);
         $this->sync(['meta_title' => 'HUBNEW'])->assertSuccessful();
         $this->assertSame('live', Product::first()->meta_title);
-        $this->assertSame(1, \App\Models\ContentDraft::where('status', 'pending')->count());
+        $this->assertSame(1, ContentDraft::where('status', 'pending')->count());
     }
 }
