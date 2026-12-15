@@ -65,6 +65,10 @@ class BundleSyncController extends Controller
                 if (! array_key_exists($k, $data)) {
                     continue;
                 }
+                // Editor image wins over the hub image on resync, like product extended.images.
+                if ($k === 'image_url' && filled($bundle->image_url)) {
+                    continue;
+                }
                 if ($k !== 'items') {
                     $bundle->$k = $k === 'plans' ? array_map(fn ($p) => [
                         'label' => $p['label'], 'variation_id' => (string) $p['variation_id'], 'price_cents' => $p['price_cents'] ?? null,

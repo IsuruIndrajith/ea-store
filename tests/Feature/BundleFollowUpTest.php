@@ -162,9 +162,19 @@ class BundleFollowUpTest extends TestCase
         $this->assertTrue($fresh->is_published);
         $this->assertSame('Hub 2', $fresh->short_description);
 
-        // When the hub does send an image, it wins.
+        // (a) A different hub image does not overwrite the stored editor image; other fields still win.
+        $this->sync(['image_url' => 'https://hub.example.com/h.jpg', 'short_description' => 'Hub 3'])->assertOk();
+        $this->assertSame('https://cdn.example.com/editor.jpg', $bundle->fresh()->image_url);
+        $this->assertSame('Hub 3', $bundle->fresh()->short_description);
+
+        // (b) A bundle with no stored image takes the hub image.
+        $bundle->update(['image_url' => null]);
         $this->sync(['image_url' => 'https://hub.example.com/h.jpg'])->assertOk();
         $this->assertSame('https://hub.example.com/h.jpg', $bundle->fresh()->image_url);
+
+        // (c) A new bundle takes the hub image.
+        $this->sync(['hub_id' => 2, 'slug' => 'beta', 'image_url' => 'https://hub.example.com/n.jpg'])->assertOk();
+        $this->assertSame('https://hub.example.com/n.jpg', Bundle::where('hub_id', 2)->first()->image_url);
     }
 
     public function test_bundle_edit_page_has_no_release_action_or_locked_text(): void
