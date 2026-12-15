@@ -45,7 +45,6 @@ class EditProduct extends EditRecord
                     $this->fillForm();
                     Notification::make()->success()->title('EA ID changed')->send();
                 }),
-            $this->releaseAction(),
         ];
     }
 

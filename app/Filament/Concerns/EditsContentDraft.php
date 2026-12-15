@@ -41,10 +41,7 @@ trait EditsContentDraft
 
     public function getSubheading(): string|Htmlable|null
     {
-        $regen = $this->draft?->regenerated_fields ?? [];
-
-        return new HtmlString('The live page stays unchanged until you publish this draft. Slug shows the slug suggestion; EA ID, checkout IDs, categories and pairs are not part of a draft.'
-            .($regen ? ' <strong data-testid="regenerated-hint">Regenerated text available (your edit was kept): '.e(implode(', ', $regen)).'</strong>' : ''));
+        return new HtmlString('The live page stays unchanged until you publish this draft. Slug shows the slug suggestion; EA ID, checkout IDs, categories and pairs are not part of a draft.');
     }
 
     protected function getHeaderActions(): array
@@ -54,7 +51,7 @@ trait EditsContentDraft
         return [
             Action::make('publish_draft')->label('Publish draft')->color('success')->icon('heroicon-o-globe-alt')
                 ->visible($admin)->requiresConfirmation()
-                ->modalDescription('The draft replaces the live page content. Locked fields you did not edit here are skipped.')
+                ->modalDescription('The draft replaces the live page content.')
                 ->action(function () {
                     abort_unless(auth()->user()?->is_admin, 403);
                     $this->save(false, false);

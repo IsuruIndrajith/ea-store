@@ -3,15 +3,16 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
+use App\Models\SetReview;
 use App\Services\HubImageLocalizer;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
 class LocalizeHubImages extends Command
 {
-    protected $signature = 'products:localize-hub-images {--slug= : Only this product} {--apply : Write changes (default is a dry run)}';
+    protected $signature = 'products:localize-hub-images {--slug= : Only this product (and its set review)} {--apply : Write changes (default is a dry run)}';
 
-    protected $description = 'Download hub-hosted product images into the ea_images disk and remove duplicate gallery rows';
+    protected $description = 'Download hub-hosted product and published set-review images into the ea_images disk and remove duplicate gallery rows';
 
     public function handle(HubImageLocalizer $loc): int
     {
@@ -77,6 +78,44 @@ class LocalizeHubImages extends Command
             }
         }
 
+        $this->setReviews($loc, $apply);
+
         return self::SUCCESS;
+    }
+
+    /** Published set reviews: same two localizer calls as the set-review sync. Dry run only scans, it never downloads. */
+    private function setReviews(HubImageLocalizer $loc, bool $apply): void
+    {
+        $found = $done = $failed = 0;
+        $reviews = SetReview::query()->where('status', SetReview::PUBLISHED)->with('product')->get();
+        foreach ($reviews as $sr) {
+            $slug = $sr->product?->slug ?? Product::where('external_id', $sr->external_id)->value('slug') ?? $sr->product_slug;
+            $content = $sr->content ?? [];
+            if (! $slug || ($this->option('slug') && $this->option('slug') !== $slug)) {
+                continue;
+            }
+            preg_match_all('~https?://[^"\s)\\\\]+~', json_encode($content, JSON_UNESCAPED_SLASHES), $m);
+            $hub = array_filter($m[0], fn ($u) => HubImageLocalizer::isHubUrl($u));
+            if (! $hub) {
+                continue;
+            }
+            $found += count($hub);
+            if (! $apply) {
+                $this->line("[{$sr->slug}] would localize ".count($hub).' hub image URL(s)');
+
+                continue;
+            }
+            $before = [$loc->localized, count($loc->failedUrls)];
+            foreach ($content as $k => $v) {
+                $content[$k] = $k === 'images' && is_array($v) ? $loc->images($v, $slug) : $loc->markdownTree($v, $slug);
+            }
+            $done += $loc->localized - $before[0];
+            $failed += count($loc->failedUrls) - $before[1];
+            $sr->content = $content;
+            $sr->isDirty('content') && $sr->save();
+        }
+        $this->info($apply
+            ? "Set reviews: {$reviews->count()} published, $found hub URL(s) found, $done localized, $failed failed"
+            : "Set reviews: {$reviews->count()} published, $found hub URL(s) would be localized");
     }
 }

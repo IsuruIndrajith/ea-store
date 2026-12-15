@@ -16,7 +16,7 @@ class EditSetReview extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [...$this->workflowActions(), $this->releaseAction()];
+        return $this->workflowActions();
     }
 
     // ─── Flatten content JSON into virtual form fields ────────────────────────

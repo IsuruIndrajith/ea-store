@@ -4,7 +4,6 @@ namespace App\Filament\Concerns;
 
 use App\Models\ContentDraft;
 use Filament\Actions\Action;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
@@ -56,25 +55,5 @@ trait HasWorkflowActions
                 ->visible(fn () => ContentDraft::pendingFor($this->record) !== null)
                 ->url(fn () => $this->getResource()::getUrl('draft', ['record' => $this->record])),
         ];
-    }
-
-    protected function releaseAction(): Action
-    {
-        return Action::make('release')
-            ->label('Release to ea-hub')
-            ->icon('heroicon-o-lock-open')
-            ->color('warning')
-            ->visible(fn () => ! empty($this->record->locked_fields))
-            ->requiresConfirmation()
-            ->modalDescription('The selected fields will be overwritten by ea-hub on its next publish.')
-            ->form([
-                CheckboxList::make('keys')->label('Locked fields to release')->required()
-                    ->options(fn () => collect($this->record->locked_fields ?? [])->mapWithKeys(fn ($k) => [$k => $k])->all()),
-            ])
-            ->action(function (array $data) {
-                $left = array_values(array_diff($this->record->locked_fields ?? [], $data['keys']));
-                $this->record->update(['locked_fields' => $left ?: null]);
-                $this->record->refresh();
-            });
     }
 }

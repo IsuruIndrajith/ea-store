@@ -386,7 +386,7 @@ class SetReviewWorkflowTest extends TestCase
             ->assertCanSeeTableRecords([$pub])->assertCanNotSeeTableRecords([$d]);
     }
 
-    public function test_ac8_only_really_changed_fields_are_locked_and_release_removes_them(): void
+    public function test_ac8_only_really_changed_fields_are_locked_and_there_is_no_release_action(): void
     {
         $r = $this->review();
         $this->actingAs($this->user());
@@ -398,8 +398,7 @@ class SetReviewWorkflowTest extends TestCase
         $this->assertEqualsCanonicalizing(['h1', 'content.final_verdict'], $r->fresh()->locked_fields);
 
         Livewire::test(EditSetReview::class, ['record' => $r->getRouteKey()])->assertSee('Locked (ea-hub will not overwrite)')
-            ->callAction('release', ['keys' => ['h1']]);
-        $this->assertSame(['content.final_verdict'], $r->fresh()->locked_fields);
+            ->assertActionDoesNotExist('release');
     }
 
     public function test_ac8_saving_without_changes_locks_nothing(): void
