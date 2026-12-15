@@ -148,19 +148,17 @@ class ProductSyncController extends Controller
     /** Downloads run before the DB transaction so slow hub requests never hold a lock. */
     private function localizeImages(array $data, ?Product $match): array
     {
-        $locked = $match?->locked_fields ?? [];
         $img = $this->localizer = app(HubImageLocalizer::class);
         $slug = $match?->slug ?? $data['slug'];
-        // Locked fields are skipped: the stored value wins in store() anyway.
-        if (isset($data['thumbnail_url']) && ! in_array('thumbnail_url', $locked, true)) {
+        if (isset($data['thumbnail_url'])) {
             $data['thumbnail_url'] = $img->localize($data['thumbnail_url'], $slug, 'thumb');
         }
         if (is_array($data['extended'] ?? null)) {
-            if (is_array($data['extended']['images'] ?? null) && ! in_array('extended.images', $locked, true)) {
+            if (is_array($data['extended']['images'] ?? null)) {
                 $data['extended']['images'] = $img->images($data['extended']['images'], $slug);
             }
             foreach ($data['extended'] as $k => $v) {
-                if ($k !== 'images' && ! in_array($k === 'short_description' ? $k : "extended.$k", $locked, true)) {
+                if ($k !== 'images') {
                     $data['extended'][$k] = $img->markdownTree($v, $slug);
                 }
             }
@@ -174,7 +172,6 @@ class ProductSyncController extends Controller
 
     private function store(array $data, ?Product $existing, array $ignored): ProductResource
     {
-        $locked = $existing?->locked_fields ?? [];
         $skipped = [];
 
         $updateData = [
@@ -203,35 +200,14 @@ class ProductSyncController extends Controller
             $updateData['checkout_variation_id'] = $data['checkout_variation_id'];
         }
 
-        // Editor-owned fields: written only when present in the payload and not locked.
+        // Written only when present in the payload (omitted keys keep the stored value).
         foreach (['short_description', 'thumbnail_url', 'meta_title', 'meta_description'] as $key) {
-            if (! array_key_exists($key, $data)) {
-                continue;
-            }
-            if (in_array($key, $locked, true)) {
-                $skipped[] = $key;
-            } else {
+            if (array_key_exists($key, $data)) {
                 $updateData[$key] = $data[$key];
             }
         }
 
-        // extended: payload replaces it, except locked sub-keys keep their stored value.
-        $extended = $data['extended'] ?? null;
-        $stored = $existing?->extended ?? [];
-        foreach (['description_md', 'images', 'short_description'] as $sub) {
-            $lockKey = $sub === 'short_description' ? 'short_description' : "extended.$sub";
-            if (! in_array($lockKey, $locked, true)) {
-                continue;
-            }
-            if (is_array($extended) && array_key_exists($sub, $extended)) {
-                $skipped[] = $lockKey;
-            }
-            unset($extended[$sub]);
-            if (array_key_exists($sub, $stored)) {
-                $extended[$sub] = $stored[$sub];
-            }
-        }
-        $updateData['extended'] = $extended ?: null;
+        $updateData['extended'] = ($data['extended'] ?? null) ?: null;
 
         // The hub only suggests: used when the EA has no SKU yet, and only if valid and free. The editor's value always wins.
         if ($existing?->sku === null && ($sug = strtoupper(trim((string) ($data['sku_suggestion'] ?? '')))) !== '') {
@@ -266,7 +242,7 @@ class ProductSyncController extends Controller
             $product->categories()->sync($categoryIds);
         }
 
-        $result = TaxonomySync::apply($product, $data, $locked);
+        $result = TaxonomySync::apply($product, $data);
         $this->attachOrphanSetReview($product, $data['slug']);
 
         return (new ProductResource($product->load('categories', 'eaCategories', 'currencyPairs')))->additional([

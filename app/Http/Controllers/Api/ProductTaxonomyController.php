@@ -27,7 +27,7 @@ class ProductTaxonomyController extends Controller
             return response()->json(['data' => ['slug' => $product->slug], 'skipped_locked' => [], 'created_inactive' => [], 'frozen' => true]);
         }
 
-        $result = DB::transaction(fn () => TaxonomySync::apply($product, $data, $product->locked_fields ?? []));
+        $result = DB::transaction(fn () => TaxonomySync::apply($product, $data));
         $product->load('eaCategories', 'currencyPairs');
 
         return response()->json([
