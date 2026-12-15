@@ -20,10 +20,12 @@ class SetReviewResource extends JsonResource
     private function contentWithAbsoluteImages(): mixed
     {
         $content = $this->content;
-        if (is_array($content) && is_array($content['images'] ?? null)) {
-            foreach ($content['images'] as $i => $img) {
-                if (is_array($img) && is_string($img['url'] ?? null)) {
-                    $content['images'][$i]['url'] = self::absUrl($img['url']);
+        foreach (['images', 'editor_images'] as $key) {
+            if (is_array($content) && is_array($content[$key] ?? null)) {
+                foreach ($content[$key] as $i => $img) {
+                    if (is_array($img) && is_string($img['url'] ?? null)) {
+                        $content[$key][$i]['url'] = self::absUrl($img['url']);
+                    }
                 }
             }
         }
