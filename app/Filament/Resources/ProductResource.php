@@ -111,6 +111,8 @@ class ProductResource extends Resource
                             ->hintColor('warning')
                             ->helperText(fn (Get $get) => 'Public URL: '.rtrim((string) config('services.frontend_url'), '/').'/product/'.$get('slug')
                                 .'. Lowercase letters, numbers and hyphens. Editing locks it against ea-hub overwrites.'),
+                        TextInput::make('version')->label('Version')->required()->maxLength(50)
+                            ->helperText('EA version shown on the product page, e.g. v2.1. A new version from ea-hub waits in the draft until you publish it.'),
                         TextInput::make('sku')->label('EA ID (SKU)')->maxLength(32)
                             ->rule(fn (?Product $record) => Product::skuRule($record?->id))
                             ->disabled(fn (?Product $record, $livewire) => (bool) $record?->skuLocked() || $livewire instanceof ContentDraftPage)
@@ -137,7 +139,7 @@ class ProductResource extends Resource
                             ->helperText('160 characters is the target (soft limit). Editing locks it against ea-hub overwrites.'),
                         Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
                             ->helperText('Noindex removes this page from Google and the sitemap.'),
-                        FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')
+                        FileUpload::make('og_image')->label('Share image')->image()->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])->disk('ea_images')
                             ->directory(fn ($record) => ($record?->slug ?? 'unknown').'/og')->visibility('public')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->helperText('1200x630 recommended. Empty = EA thumbnail.'),
@@ -171,6 +173,7 @@ class ProductResource extends Resource
                             ->label('Product Thumbnail')
                             ->helperText('Shown on the product card and hero area. Recommended size: 800×600px.')
                             ->image()
+                            ->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])
                             ->imagePreviewHeight('200')
                             ->disk('ea_images')
                             ->directory(fn ($record) => $record?->slug)
@@ -189,6 +192,8 @@ class ProductResource extends Resource
                                 FileUpload::make('file')
                                     ->label('Image')
                                     ->image()
+                                    ->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])
+                                    ->imageResizeTargetWidth('1600')->imageResizeMode('contain')->imageResizeUpscale(false)
                                     ->imagePreviewHeight('120')
                                     ->disk('ea_images')
                                     ->directory(fn ($record) => ($record?->slug ?? 'unknown').'/gallery')
