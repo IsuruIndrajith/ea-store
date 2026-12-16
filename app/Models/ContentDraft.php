@@ -49,7 +49,7 @@ class ContentDraft extends Model
     public static function extract(Model $m, array $p): array
     {
         $keys = $m instanceof Product
-            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features']
+            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'version']
             : ['h1', 'meta_title', 'meta_description', 'focus_keyword'];
         $out = [];
         foreach ($keys as $k) {
@@ -89,7 +89,7 @@ class ContentDraft extends Model
     private function editableColumns(Model $m): array
     {
         return $m instanceof Product
-            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'thumbnail_url', 'og_image', 'robots']
+            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'version', 'thumbnail_url', 'og_image', 'robots']
             : ['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url', 'og_image', 'robots'];
     }
 

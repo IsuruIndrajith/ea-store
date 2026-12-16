@@ -108,7 +108,7 @@ class ContentDraftTest extends TestCase
 
         $d = ContentDraft::first();
         $this->assertSame('new-slug', $d->data['slug_suggestion']);
-        $this->assertSame(['meta_title', 'meta_description', 'slug_suggestion', 'extended.description_md'], array_keys($d->data));
+        $this->assertSame(['meta_title', 'meta_description', 'version', 'slug_suggestion', 'extended.description_md'], array_keys($d->data));
         $fresh = $p->fresh();
         $this->assertSame(['cd-ea', 'T10EA-0001', null, null, null], [$fresh->slug, $fresh->sku, $fresh->checkout_product_id, $fresh->checkout_variation_id, $fresh->thumbnail_url]);
         $this->assertSame(0, $fresh->eaCategories()->count() + $fresh->currencyPairs()->count() + $fresh->categories()->count());
@@ -179,6 +179,23 @@ class ContentDraftTest extends TestCase
         $this->psync(['slug' => 'hub-new-slug'])->assertOk();
         Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->callAction('publish_draft');
         $this->assertSame('cd-ea', $p->fresh()->slug);
+    }
+
+    public function test_new_version_waits_in_the_draft_then_publishes_and_the_editor_field_saves_it(): void
+    {
+        $this->admin();
+        $p = $this->live();
+        $this->psync(['version' => 'v2'])->assertOk();
+        $this->assertSame('v1', $p->fresh()->version);
+        $this->assertSame('v2', ContentDraft::first()->data['version']);
+        $this->getJson('/api/products/cd-ea')->assertJsonPath('data.version', 'v1');
+
+        Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->assertFormSet(['version' => 'v2'])->callAction('publish_draft');
+        $this->assertSame('v2', $p->fresh()->version);
+        $this->getJson('/api/products/cd-ea')->assertJsonPath('data.version', 'v2');
+
+        Livewire::test(EditProduct::class, ['record' => $p->getRouteKey()])->fillForm(['version' => 'v3'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('v3', $p->fresh()->version);
     }
 
     public function test_edit_pages_have_no_release_action(): void
@@ -407,7 +424,7 @@ class ContentDraftTest extends TestCase
         $p = $this->live();
         $this->psync()->assertOk();
         $names = collect(Livewire::test(EditProductDraft::class, ['record' => $p->getRouteKey()])->instance()->getForm('form')->getFlatFields())->keys();
-        $allowed = ['slug', 'sku', 'meta_title', 'meta_description', 'robots', 'og_image', 'short_description', 'description_md', 'thumbnail_file', 'gallery_images', 'currency_pair_ids'];
+        $allowed = ['slug', 'sku', 'version', 'meta_title', 'meta_description', 'robots', 'og_image', 'short_description', 'description_md', 'thumbnail_file', 'gallery_images', 'currency_pair_ids'];
         $stray = $names->reject(fn ($n) => in_array($n, $allowed, true) || str_starts_with($n, 'ea_cat_groups') || str_starts_with($n, 'gallery_images'));
         $this->assertSame([], $stray->values()->all());
     }
