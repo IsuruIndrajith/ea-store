@@ -49,7 +49,7 @@ class ContentDraft extends Model
     public static function extract(Model $m, array $p): array
     {
         $keys = $m instanceof Product
-            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features']
+            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'version']
             : ['h1', 'meta_title', 'meta_description', 'focus_keyword'];
         $out = [];
         foreach ($keys as $k) {
@@ -60,7 +60,7 @@ class ContentDraft extends Model
         }
         $col = self::jsonColumn($m);
         foreach ((array) ($p[$col] ?? []) as $k => $v) {
-            ($k !== 'images' || $col === 'content') && $out["$col.$k"] = $v;
+            ($k !== 'images' || $col === 'content') && ! ($col === 'content' && $k === 'editor_images') && $out["$col.$k"] = $v; // editor_images is editor-owned
         }
         // The live form prefers the top-level column over extended.short_description: keep both in step.
         if ($m instanceof Product && ! array_key_exists('short_description', $out) && array_key_exists('extended.short_description', $out)) {
@@ -89,7 +89,7 @@ class ContentDraft extends Model
     private function editableColumns(Model $m): array
     {
         return $m instanceof Product
-            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'thumbnail_url', 'og_image', 'robots']
+            ? ['meta_title', 'meta_description', 'short_description', 'description', 'features', 'version', 'thumbnail_url', 'og_image', 'robots']
             : ['h1', 'meta_title', 'meta_description', 'focus_keyword', 'thumbnail_url', 'og_image', 'robots'];
     }
 

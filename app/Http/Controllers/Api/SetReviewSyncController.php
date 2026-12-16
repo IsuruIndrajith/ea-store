@@ -51,7 +51,13 @@ class SetReviewSyncController extends Controller
             return response()->json(['message' => "This product's set review belongs to another ea-hub EA ({$setReview->external_id}). Nothing was changed."], 422);
         }
 
+        // content.editor_images is editor-owned: whatever the hub sends is ignored on both paths.
+        if (is_array($data['content'] ?? null)) {
+            unset($data['content']['editor_images']);
+        }
+
         // content.images is editor-owned once the draft row holds some: the hub's gallery is dropped (initial gallery only).
+        $storedEditorImages = $setReview?->content['editor_images'] ?? null;
         $storedImages = $setReview?->status !== SetReview::PUBLISHED ? ($setReview?->content['images'] ?? []) : [];
         if ($storedImages && is_array($data['content'] ?? null)) {
             unset($data['content']['images']);
@@ -90,7 +96,7 @@ class SetReviewSyncController extends Controller
         }
 
         if (array_key_exists('content', $data)) {
-            $update['content'] = (($data['content'] ?? []) + ($storedImages ? ['images' => $storedImages] : [])) ?: null;
+            $update['content'] = (($data['content'] ?? []) + ($storedImages ? ['images' => $storedImages] : []) + ($storedEditorImages !== null ? ['editor_images' => $storedEditorImages] : [])) ?: null;
         }
 
         $setReview->fill($update)->save();

@@ -50,6 +50,11 @@ class EditSetReview extends EditRecord
         $data['load_set_steps'] = $ct['load_set_steps'] ?? [];
         $data['faqs'] = $ct['faqs'] ?? [];
 
+        // Editor screenshots: content.editor_images [{url, alt_text}] -> repeater rows
+        $data['editor_images'] = collect($ct['editor_images'] ?? [])
+            ->map(fn ($img) => ['file' => preg_replace('#^/images/eas/#', '', $img['url'] ?? ''), 'alt_text' => $img['alt_text'] ?? ''])
+            ->values()->all();
+
         // Thumbnail — derive filename from stored URL
         if (! empty($data['thumbnail_url'])) {
             $data['thumbnail_file'] = preg_replace('#^/images/eas/#', '', $data['thumbnail_url']);
@@ -91,6 +96,14 @@ class EditSetReview extends EditRecord
                 $ct[$field] = $data[$field] ?: [];
                 unset($data[$field]);
             }
+        }
+
+        if (array_key_exists('editor_images', $data)) {
+            $ct['editor_images'] = collect($data['editor_images'])
+                ->filter(fn ($row) => ! empty($row['file']))
+                ->map(fn ($row) => ['url' => '/images/eas/'.ltrim($row['file'], '/'), 'alt_text' => $row['alt_text'] ?? ''])
+                ->values()->all();
+            unset($data['editor_images']);
         }
 
         $data['content'] = $ct ?: null;

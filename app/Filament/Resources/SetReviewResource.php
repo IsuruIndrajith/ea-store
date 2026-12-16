@@ -75,7 +75,7 @@ class SetReviewResource extends Resource
                         Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
                             ->helperText('Noindex removes this page from Google and the sitemap.')
                             ->columnSpanFull(),
-                        FileUpload::make('og_image')->label('Share image')->image()->disk('ea_images')->directory('set-reviews/og')->visibility('public')
+                        FileUpload::make('og_image')->label('Share image')->image()->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])->disk('ea_images')->directory('set-reviews/og')->visibility('public')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->helperText('1200x630 recommended. Empty = thumbnail.')
                             ->columnSpanFull(),
                         TextInput::make('focus_keyword')
@@ -90,11 +90,41 @@ class SetReviewResource extends Resource
                             ->label('Set Review Thumbnail')
                             ->helperText('Shown as the cover image.')
                             ->image()
+                            ->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])
                             ->imagePreviewHeight('200')
                             ->disk('ea_images')
                             ->directory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
                             ->visibility('public')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->columnSpanFull(),
+                    ]),
+
+                Tabs\Tab::make('Set-file screenshots')
+                    ->icon('heroicon-o-camera')
+                    ->schema([
+                        Repeater::make('editor_images')
+                            ->label('Set-file screenshots')
+                            ->helperText('Your own screenshots, shown on the page before the ea-hub images. They are never overwritten when ea-hub resends the review.')
+                            ->schema([
+                                FileUpload::make('file')
+                                    ->label('Image')
+                                    ->image()
+                                    ->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])
+                                    ->imageResizeTargetWidth('1600')->imageResizeMode('contain')->imageResizeUpscale(false)
+                                    ->imagePreviewHeight('120')
+                                    ->disk('ea_images')
+                                    ->directory(fn ($record) => ($record?->product_slug ?? 'unknown').'/set-review')
+                                    ->visibility('public')
+                                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                                    ->columnSpan(1),
+                                TextInput::make('alt_text')
+                                    ->label('Alt text')
+                                    ->placeholder('e.g. Set file inputs, XAUUSD M15')
+                                    ->columnSpan(1),
+                            ])
+                            ->columns(2)
+                            ->addActionLabel('Add screenshot')
+                            ->reorderable()
                             ->columnSpanFull(),
                     ]),
 
