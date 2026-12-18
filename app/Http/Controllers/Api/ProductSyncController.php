@@ -145,14 +145,20 @@ class ProductSyncController extends Controller
         if (! array_key_exists('signals', $data)) {
             return;
         }
-        $ids = collect($data['signals'])->pluck('mql5_signal_id')->map(fn ($i) => (int) $i)->unique()->values();
-        $p->signals()->whereNotIn('mql5_signal_id', $ids)->delete();
-        foreach ($ids as $id) {
-            $p->signals()->firstOrCreate(['mql5_signal_id' => $id]);
-        }
-        if ($ids->isNotEmpty() && ! $p->signals()->where('is_primary', true)->exists()) {
-            $p->signals()->where('mql5_signal_id', $ids->first())->first()->update(['is_primary' => true]);
-        }
+        DB::transaction(function () use ($p, $data) {
+            $ids = collect($data['signals'])->pluck('mql5_signal_id')->map(fn ($i) => (int) $i)->unique()->values();
+            $gone = $p->signals()->whereNotIn('mql5_signal_id', $ids)->pluck('mql5_signal_id')->all();
+            if ($gone) {
+                Log::warning('product sync: signals deleted', ['slug' => $p->slug, 'mql5_signal_ids' => $gone]);
+                $p->signals()->whereNotIn('mql5_signal_id', $ids)->delete();
+            }
+            foreach ($ids as $id) {
+                $p->signals()->firstOrCreate(['mql5_signal_id' => $id]);
+            }
+            if ($ids->isNotEmpty() && ! $p->signals()->where('is_primary', true)->exists()) {
+                $p->signals()->where('mql5_signal_id', $ids->first())->first()->update(['is_primary' => true]);
+            }
+        });
     }
 
     /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */

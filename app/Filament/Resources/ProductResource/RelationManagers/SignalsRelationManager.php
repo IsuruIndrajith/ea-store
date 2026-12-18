@@ -22,7 +22,7 @@ class SignalsRelationManager extends RelationManager
 
     public function form(Form $form): Form
     {
-        $num = fn (string $f, string $label, string $help = '') => TextInput::make($f)->label($label)->numeric()->nullable()->helperText($help ?: null);
+        $num = fn (string $f, string $label, string $help = '') => TextInput::make($f)->label($label)->numeric()->minValue(-99999999.99)->maxValue(99999999.99)->nullable()->helperText($help ?: null);
 
         return $form->schema([
             TextInput::make('mql5_signal_id')->label('Signal ID')->disabled()->dehydrated(false),
@@ -33,7 +33,7 @@ class SignalsRelationManager extends RelationManager
             $num('recovery_factor', 'Recovery factor'),
             $num('win_rate_pct', 'Win rate %'),
             $num('sharpe', 'Sharpe ratio'),
-            $num('weeks', 'Weeks of track record')->integer(),
+            $num('weeks', 'Weeks of track record')->integer()->minValue(0)->maxValue(100000),
             $num('trades_per_week', 'Trades per week'),
             $num('avg_holding_hours', 'Average holding time (hours)'),
             $num('long_pct', 'Long trades %'),
@@ -72,7 +72,11 @@ class SignalsRelationManager extends RelationManager
         return Tables\Actions\Action::make($all ? 'refresh_all' : 'refresh')->label('Refresh from MQL5')->icon('heroicon-o-arrow-path')
             ->action(function (?ProductSignal $record = null) use ($all) {
                 $rows = $all ? $this->getOwnerRecord()->signals : collect([$record]);
-                $ok = $rows->filter(fn ($s) => app(Mql5Widget::class)->refresh($s))->count();
+                $ok = $rows->values()->filter(function ($s, $i) {
+                    $i > 0 && sleep(2); // same pause as signals:refresh
+
+                    return app(Mql5Widget::class)->refresh($s);
+                })->count();
                 Notification::make()->title("Refreshed $ok of {$rows->count()}")->{$ok === $rows->count() ? 'success' : 'warning'}()->send();
             });
     }

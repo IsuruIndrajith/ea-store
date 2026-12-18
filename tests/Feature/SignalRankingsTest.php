@@ -106,6 +106,16 @@ class SignalRankingsTest extends TestCase
         $this->assertSame(12.5, $s->fresh()->growth_pct);
     }
 
+    public function test_dead_widget_id_is_cleared_but_values_kept(): void
+    {
+        $s = $this->sig('a', ['widget_id' => 'dead', 'growth_pct' => 12.5]);
+        Http::fake(['*' => Http::response('', 404)]);
+        $this->assertFalse(app(Mql5Widget::class)->refresh($s));
+        $s->refresh();
+        $this->assertNull($s->widget_id);
+        $this->assertSame(12.5, $s->growth_pct);
+    }
+
     public function test_refresh_unparseable_page_keeps_old_values(): void
     {
         $s = $this->sig('a', ['widget_id' => '7fnq', 'growth_pct' => 12.5]);

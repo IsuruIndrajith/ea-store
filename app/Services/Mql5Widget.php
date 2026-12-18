@@ -19,7 +19,7 @@ class Mql5Widget
                 $r = Http::asForm()->timeout(15)->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->post(self::BASE.'/new/signal', ['id' => $s->mql5_signal_id]);
                 $wid = $r->successful() ? $r->json('id') : null;
                 if (! is_string($wid) || ! preg_match('/^[A-Za-z0-9]{1,32}$/', $wid)) {
-                    throw new \RuntimeException('no widget id');
+                    throw new \RuntimeException('no widget id (HTTP '.$r->status().')');
                 }
                 $s->widget_id = $wid;
                 $s->save();
@@ -27,6 +27,10 @@ class Mql5Widget
             $r = Http::timeout(15)->get(self::BASE.'/signal/'.$s->widget_id);
             $d = $r->successful() ? self::parse($r->body()) : null;
             if (! $d) {
+                // Dead widget: forget it so the next run creates a new one. Other values stay.
+                if ($r->status() === 404 || $r->successful()) {
+                    $s->forceFill(['widget_id' => null])->save();
+                }
                 throw new \RuntimeException('unparseable widget');
             }
             $s->forceFill($d + ['widget_fetched_at' => now()])->save();
