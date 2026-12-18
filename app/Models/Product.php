@@ -189,6 +189,11 @@ class Product extends Model
         return $this->belongsToMany(CurrencyPair::class);
     }
 
+    public function signals()
+    {
+        return $this->hasMany(ProductSignal::class);
+    }
+
     public function setReview()
     {
         return $this->hasOne(SetReview::class, 'product_slug', 'slug');

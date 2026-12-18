@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Concerns\ContentDraftPage;
 use App\Filament\Resources\ProductResource\Pages;
+use App\Filament\Resources\ProductResource\RelationManagers;
 use App\Models\ContentDraft;
 use App\Models\CurrencyPair;
 use App\Models\EaCategory;
@@ -265,6 +266,11 @@ class ProductResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make()->label('Edit content'),
             ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [RelationManagers\SignalsRelationManager::class];
     }
 
     public static function getPages(): array
