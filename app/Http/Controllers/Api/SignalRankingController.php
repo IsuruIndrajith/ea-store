@@ -45,7 +45,7 @@ class SignalRankingController extends Controller
             'equity' => $s->equity, 'currency' => $s->currency,
             'score_breakdown' => array_map(fn ($v) => (int) round($v * 100), $s->scoreParts()),
         ];
-        $row['product'] += array_intersect_key($p, array_flip(['buy_url', 'price', 'sale_price', 'is_purchasable', 'platform', 'market']));
+        $row['product'] += array_intersect_key($p, array_flip(['robots', 'buy_url', 'price', 'sale_price', 'is_purchasable', 'platform', 'market']));
 
         return response()->json(Mql5Scrub::clean(['data' => $row]));
     }
