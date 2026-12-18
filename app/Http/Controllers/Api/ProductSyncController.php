@@ -51,6 +51,8 @@ class ProductSyncController extends Controller
             'set_review_data' => ['nullable', 'array'],
             'checkout_product_id' => ['nullable', 'string', 'max:20'],
             'checkout_variation_id' => ['nullable', 'string', 'max:20'],
+            'signals' => ['sometimes', 'array', 'max:20'],
+            'signals.*.mql5_signal_id' => ['required', 'integer', 'min:1'],
             'sku_suggestion' => ['nullable', 'string', 'max:32'],
         ] + TaxonomySync::RULES);
 
@@ -131,9 +133,32 @@ class ProductSyncController extends Controller
         // Images are never taken into a draft; markdown images inside the text are still copied locally.
         unset($data['thumbnail_url'], $data['extended']['images'], $data['set_review_data']);
         $data = $this->localizeImages($data, $p);
+        $this->syncSignals($p, $data);
         $draft = ContentDraft::receive($p, $data['external_id'] ?? null, $data);
 
         return response()->json(['pending_draft' => true, 'draft_id' => $draft->id, 'data' => ['id' => $p->id], 'ignored_fields' => $ignored]);
+    }
+
+    /** Live signal list, not draft content: upsert by id (editor fields untouched), drop the ones no longer sent. Missing key = untouched. */
+    private function syncSignals(Product $p, array $data): void
+    {
+        if (! array_key_exists('signals', $data)) {
+            return;
+        }
+        DB::transaction(function () use ($p, $data) {
+            $ids = collect($data['signals'])->pluck('mql5_signal_id')->map(fn ($i) => (int) $i)->unique()->values();
+            $gone = $p->signals()->whereNotIn('mql5_signal_id', $ids)->pluck('mql5_signal_id')->all();
+            if ($gone) {
+                Log::warning('product sync: signals deleted', ['slug' => $p->slug, 'mql5_signal_ids' => $gone]);
+                $p->signals()->whereNotIn('mql5_signal_id', $ids)->delete();
+            }
+            foreach ($ids as $id) {
+                $p->signals()->firstOrCreate(['mql5_signal_id' => $id]);
+            }
+            if ($ids->isNotEmpty() && ! $p->signals()->where('is_primary', true)->exists()) {
+                $p->signals()->where('mql5_signal_id', $ids->first())->first()->update(['is_primary' => true]);
+            }
+        });
     }
 
     /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */
@@ -249,6 +274,7 @@ class ProductSyncController extends Controller
             $product->categories()->sync($categoryIds);
         }
 
+        $this->syncSignals($product, $data);
         $result = TaxonomySync::apply($product, $data);
         $this->attachOrphanSetReview($product, $data['slug']);
 

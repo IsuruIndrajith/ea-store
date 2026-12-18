@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Gold Breakout PRO All Star | MQL5 Signals</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+  <meta name="robots" content="noindex,indexifembedded">
+  <style type="text/css">
+    html {
+      height: auto;
+         }
+    * {
+      margin: 0px;
+      padding: 0px;
+      }
+    body {
+      height: 100%;
+         }
+  </style>
+  
+
+  <style type="text/css">
+    * { margin: 0; border: 0; padding: 0; }
+    .bg { background-image: url("https://c.mql5.com/i/signals/widget-3.png"); }
+    body { border: solid 1px #2B4893; height: 138px; overflow: hidden; font-family: "Trebuchet MS", Helvetica, Tahoma, Arial, sans-serif; font-size: 12px; color: #777; background: #fff; }
+    .wrapper { background-repeat: repeat-x; background-position: left bottom; background-color: #fff; margin: 1px;height: 120px;  padding: 8px; overflow: hidden; position: relative; }
+    .avatarw { display: block; width: 60px; height: 60px; margin: 4px 8px 8px 0; position: absolute; left: 8px; }
+    .avatar { display: block; height: 60px; width: 60px;background-position: 999px 999px; background-repeat: no-repeat; }
+    .avatar div { position: absolute; width: 2px; }
+    .avatar canvas { padding: 1px; border: solid 1px #dadada; border-radius: 10px 0; }
+    .avatar div.u { background: #4DA4CF; }
+    .avatar div.d { background: #AF1552; }
+    .avatarw.obsolete { background: #fff; border: 1px solid #ccc; width: 58px; height: 58px; padding: 1px; }
+    .avatarw.obsolete .avatar { height: 58px; width: 58px; background-repeat: repeat-x; background-position: 0 -88px; background-color: #eee; }
+    .avatarw.obsolete span.ico_state { bottom: 0; left: 0;border-width: 2px; }
+    .info { margin: 0 0 0 70px; }
+    a { color: #42639C; }
+    h1, h2 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    h1 { font-size: 13px; font-weight: bold; line-height: 15px; margin: -2px 0 0; }
+    h2 { font-size: 12px; font-weight: normal; line-height: 20px; }
+    h3 { font-size: 11px; font-weight: bold; line-height: 16px; }
+    dl { font-size: 11px; width: 100%; line-height: 15px; }
+    dt, dd { display: inline-block; *display:inline;zoom:1;width:50%;overflow:hidden;white-space:nowrap;vertical-align:top;}
+    dd { text-align: right; }
+    dd.red { color: #AF0000; }
+    dd.blue { color: #005EA3; }
+    .rating { position: absolute; top: 86px; left: 9px; margin: 5px 0 0 0; height: 10px; width: 50px; background: url("https://c.mql5.com/i/rating-orange.svg") #fafafa; background-size: 10px 10px; overflow: hidden; }
+    .rating__bg {height: 10px; width: 50px;  overflow: hidden;position: absolute;right: 0; background: url("https://c.mql5.com/i/rating-orange.svg") right; background-size: 10px 10px; -webkit-filter: grayscale(100%) contrast(180%);-moz-filter: grayscale(100%) contrast(180%);-ms-filter: grayscale(100%) contrast(180%);-o-filter: grayscale(100%) contrast(180%);filter: grayscale(100%) contrast(180%);filter: gray; }
+     @media all and (-ms-high-contrast: none),(-ms-high-contrast: active) {.rating__bg{-ms-filter: none;filter: none;background-image: url('https://c.mql5.com/i/rating.svg');}}
+    .hr { border-top: solid 1px #ccc; border-bottom: solid 1px #fff; margin: 8px -8px; }
+    .logo { position: absolute; top: 108px; left: 10px; height: 16px; width: 48px; background-repeat: no-repeat; background: url("https://c.mql5.com/i/logo.svg"); background-size: 48px 16px; text-indent: 100px; overflow: hidden; }
+    .gray2 .logo, .dark .logo{ background-image: url("https://c.mql5.com/i/light-logo.svg"); }
+    .subscribe { margin: 0 0 0 70px; text-align: center; }
+    .subscribe a { background: #657FAB; border: 1px solid #839ECC; color: #fff; display: inline-block; *display:inline;zoom:1;outline:1px solid #47618B;text-decoration:none;padding:0 12px;line-height:20px;}
+    span.ico_state { width: 13px; height: 13px; background-position: -37px -54px; background-color: #FFF; bottom: -1px; left: 1px; position: absolute;border: solid 1px #fff; }
+  </style>
+  <style type="text/css">
+    /*   red    */
+    body.red { border-color: #b00; }
+    .red a { color: #b00; }
+    .red .subscribe a { background: #b00; border: 1px solid #f00; outline: 1px solid #900; color: #fff; }
+    /*   green    */
+    body.green { border-color: #090; }
+    .green a { color: #090; }
+    .green .subscribe a { background: #090; border: 1px solid #0c0; outline: 1px solid #090; color: #fff; }
+    /*     gray      */
+    body.gray { border-color: #999; }
+    .gray .bg { background-image: url("https://c.mql5.com/i/signals/widgetgr-3.png"); }
+    .gray a { color: #666; }
+    .gray .subscribe a { background: #999; border: 1px solid #ddd; outline: 1px solid #999; color: #fff; }
+    /*   gray2 theme    */
+    body.gray2 { border-color: #666; background: #999; color: #ccc; }
+    .gray2 .bg { background-image: url("https://c.mql5.com/i/signals/widgetgr-3.png"); }
+    .gray2 .wrapper { background-color: #666;background-image: none; }
+    .gray2 a { color: #eee; }
+    .gray2 .avatarw.obsolete { background-color: #606060; border-color: #999; }
+    .gray2 .avatarw.obsolete .avatar { background-color: #666; background-position: 0 -168px; }
+    .gray2 .hr { border-top: solid 1px #555; border-bottom: solid 1px #888; }
+    .gray2 .rating { background-color: #666; }
+    .gray2 .subscribe a { background: #777; border: 1px solid #888; outline: 1px solid #555; color: #eee; }
+    .gray2 dd.red { color: #f00; }
+    .gray2 dd.blue { color: #fff; }
+    .gray2 span.ico_state { border-color: #666; }
+    /*   dark theme    */
+    body.dark { border-color: #999; background: #000; color: #ccc; }
+    .dark .bg { background-image: url("https://c.mql5.com/i/signals/widgetdk-3.png"); }
+    .dark .wrapper { background-color: #000; }
+    .dark a { color: #eee; }
+    .dark .avatar canvas { border-color: #999; }
+    .dark .avatarw.obsolete { background: #000; border: 1px solid #999; }
+    .dark .avatarw.obsolete .avatar { background-color: #444; }
+    .dark .hr { border-top: solid 1px #000; border-bottom: solid 1px #666; }
+    .dark .rating { background-color: #1a1a1a; }
+    .dark .subscribe a { background: #444; border: 1px solid #000; outline: 1px solid #999; color: #eee; }
+    .dark dd.red { color: #f00; }
+    .dark dd.blue { color: #fff; }
+    .dark span.ico_state { border-color: #000; }
+    /*   custom theme    */
+  </style>
+
+
+</head>
+<body class="standard">
+  
+
+  <div class="wrapper bg">
+    <h1>
+      <a href="https://www.mql5.com/en/signals/2351091" target="_blank" title="Gold Breakout PRO All Star">Gold Breakout PRO All Star</a>
+    </h1>
+    <div class="avatarw">
+      <a class="avatar bg" id="avatar" target="_blank" href="https://www.mql5.com/en/signals/2351091">
+        <canvas width="58" height="58"></canvas>
+        <input type="hidden" value="0, 1, 1, 2, 18, 15, 13, 16, 19, 24, 32, 42, 42, 41, 49, 55, 58, 56, 56, 0, " />
+      </a>        <span title="Real Account" class="ico_state real bg"></span>
+    </div>
+    <div class="rating">
+      <div class="rating__bg" style="width: 30px;"></div>
+    </div>
+    <div class="info">
+      <h2>Daophet Seng Athit</h2>
+      <h3><span style="direction: ltr;">1&nbsp;229.02</span>&nbsp;USD</h3>
+      <dl>
+        <dt>Growth: </dt><dd class="blue">1 581.94%</dd>
+        <dt>Trades: </dt><dd>145</dd>
+      </dl>
+    </div>
+    <div class="hr"></div>
+    <div class="subscribe"><a target="_blank" href="https://www.mql5.com/en/signals/2351091" title="Subscribe to trading signals with automatic execution on your account"><span>Subscribe</span></a></div>
+    <a class="logo" target="_blank" href="https://www.mql5.com" title="Automated Trading and Strategy Testing">MQL5.com</a>
+  </div>
+
+  <script type="text/javascript">
+    RenderAvatarsOld = function () {
+      var content, inputs, pos, chart, left = 0, count = 0;
+      var avatar = document.getElementById('avatar');
+      if (avatar == undefined || avatar == null)
+        return;
+      avatar.parentNode.className = "avatarw obsolete";
+      content = [];
+      left = 2;
+      inputs = avatar.getElementsByTagName('INPUT');
+      if (inputs == undefined || inputs == null || inputs.length != 1 || inputs[0] == undefined)
+        return;
+      chart = (inputs[0].value).split(', ');
+      var middleLine = parseInt(chart[0]) + 2;
+      chart.shift();
+      for (var g in chart) {
+        if (++count > 19)
+          break;
+        pos = parseInt(chart[g]);
+        if (isNaN(pos) || isNaN(middleLine))
+          continue;
+        if (pos > 0) {
+          content.push("<div class=\"u\" style=\"left: " + left + "px; height: " + pos + "px; bottom: " + middleLine + "px;\"></div>");
+        } else {
+          pos = pos * -1;
+          content.push("<div class=\"d\" style=\"left: " + left + "px; height: " + pos + "px; bottom: " + (middleLine - pos) + "px;\"></div>");
+        }
+        left = left + 3;
+      }
+      avatar.innerHTML = content.join('');
+    };
+    RenderAvatars = function () {
+      if (!document.createElement("canvas").getContext)
+      {
+        RenderAvatarsOld();
+        return;
+      }
+      var SIDE = 58; 
+      var COLOR_BG = 'rgb(237,240,244)';
+      var COLOR_BG2 = '#fff';
+            var COLOR_GRID = 'rgba(204,204,204,0.3)';
+      var COLOR_AXIS = 'rgb(155,155,155)';
+      var COLOR_BLUE = 'rgb(81,139,198)';
+      var COLOR_RED = 'rgb(206,10,10)';
+      var COLOR_LIGHT_BLUE = 'rgba(124,204,255,0.25)';
+      var COLOR_LIGHT_RED = 'rgba(185,32,36,0.25)';
+        var container = document.getElementById('avatar');
+        if (container == undefined || container == null || container.className == undefined)
+            return;
+        var canvas = container.getElementsByTagName('CANVAS');
+        if (canvas == undefined || canvas == null || canvas.length == 0)
+            return;
+        canvas = canvas[0];
+        if (!canvas.getContext)
+            return;
+        var inputs = container.getElementsByTagName('INPUT');
+        if (inputs == undefined || inputs.length != 1 || inputs[0] == undefined)
+            return;
+        var chart = (inputs[0].value).split(', ');
+        var middleLine = parseInt(chart[0]);
+        chart.shift();
+        var context = canvas.getContext("2d");
+        context.scale(1,1);
+        var grad = context.createLinearGradient(0,0,0,SIDE);
+        grad.addColorStop(0,COLOR_BG);
+        grad.addColorStop(1,"#fff");
+        context.fillStyle = grad;
+        context.fillRect(0,0,SIDE,SIDE);
+        context.beginPath();
+        for (var c = 14.5;c < SIDE;c += 15)
+        {
+            context.moveTo(c,0);
+            context.lineTo(c,SIDE);
+        }
+        for (var r = 14.5;r < SIDE;r += 15)
+        {
+            context.moveTo(0,r);
+            context.lineTo(SIDE,r);
+        }
+        context.strokeStyle = COLOR_GRID;
+        context.lineWidth = 1;
+        context.stroke();
+        context.closePath();
+        context.beginPath();
+        var axis = SIDE - middleLine;
+        var value = axis - parseInt(chart[0]);
+        var x = 0.5;
+        context.moveTo(x,axis);
+        context.lineTo(x,value - 1.5);
+        var lastSign = value > axis ? -1 : 1;
+        var lastValue = value;
+        var points = [];
+        var zeroIndex = 0;
+        for (var i = 1,p = 0;i < 20;i++,p++)
+        {
+            value = parseInt(chart[p]);
+            points[p] = value;
+            if (value == 0 && zeroIndex == 0)
+                zeroIndex = p;
+            if (value != 0)
+                zeroIndex = 0;
+        }
+        var pointsTotal = zeroIndex == 0 ? points.length : zeroIndex;
+        var step = SIDE * 1.0 / pointsTotal;
+        for (var p = 0;p < pointsTotal;p++)
+        {
+            value = axis - points[p];
+            x += step;
+            var y = value - 0.5;
+            var sign = value > axis ? -1 : 1;
+            if (sign != lastSign && p > 1)
+            {
+                var x0 = x - step;
+                var y0 = lastValue - 0.5 - axis;
+                var x1 = x;
+                var y1 = y - axis;
+                var xc = -y0 * (x1 - x0) / (y1 - y0) + x0;
+                var yc = axis;
+                context.lineTo(xc,yc);
+                context.fillStyle = lastSign < 0 ? COLOR_LIGHT_RED : COLOR_LIGHT_BLUE;
+                context.fill();
+                context.closePath();
+                context.beginPath();
+                context.moveTo(xc,yc);
+            }
+            context.lineTo(x,y);
+            lastValue = value;
+            lastSign = sign;
+        }
+        context.lineTo(x,axis);
+        context.fillStyle = lastSign < 0 ? COLOR_LIGHT_RED : COLOR_LIGHT_BLUE;
+        context.fill();
+        context.stroke();
+        context.closePath();
+        if (middleLine > 0 && middleLine < SIDE)
+        {
+            context.beginPath();
+            context.moveTo(0,axis - 0.5);
+            context.lineTo(SIDE,axis - 0.5);
+            context.strokeStyle = COLOR_AXIS;
+            context.stroke();
+            context.closePath();
+        }
+        context.beginPath();
+        axis = SIDE - middleLine;
+        value = axis - parseInt(chart[0]);
+        x = 0.5;
+        context.moveTo(x,value - 0.5);
+        lastSign = value > axis ? -1 : 1;
+        lastValue = value;
+        for (var p = 0;p < pointsTotal;p++)
+        {
+            value = axis - points[p];
+            x += step;
+            var y = value - 0.5;
+            var sign = value > axis ? -1 : 1;
+            if (sign != lastSign && p > 1)
+            {
+                var x0 = x - step;
+                var y0 = lastValue - 0.5 - axis;
+                var x1 = x;
+                var y1 = y - axis;
+                var xc = -y0 * (x1 - x0) / (y1 - y0) + x0;
+                var yc = axis;
+                context.lineTo(xc,yc);
+                context.strokeStyle = lastSign < 0 ? COLOR_RED : COLOR_BLUE;
+                context.stroke();
+                context.closePath();
+                context.beginPath();
+                context.moveTo(xc,yc);
+            }
+            context.lineTo(x,y);
+            lastValue = value;
+            lastSign = sign;
+        }
+        context.strokeStyle = lastSign < 0 ? COLOR_RED : COLOR_BLUE;
+        context.stroke();
+    };
+      setTimeout(RenderAvatars, 0);
+
+    (function (a, e, f, g, b, c, d) { a[b] || (a.FintezaCoreObject = b, a[b] = a[b] || function () { (a[b].q = a[b].q || []).push(arguments) }, a[b].l = 1 * new Date, c = e.createElement(f), d = e.getElementsByTagName(f)[0], c.async = !0, c.defer = !0, c.src = g, d && d.parentNode && d.parentNode.insertBefore(c, d)) })
+    (window, document, "script", "/ff/core.js", "fz");
+    fz("register", "website", "vypirgnbusvnlwamgvriuaypsmguglqhej");
+  </script>
+  </body>
+</html>
