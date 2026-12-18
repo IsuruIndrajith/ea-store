@@ -7,6 +7,7 @@ use App\Models\Bundle;
 use App\Models\CurrencyPair;
 use App\Models\EaCategory;
 use App\Models\Product;
+use App\Models\ProductSignal;
 use App\Models\Redirect;
 use App\Models\SetReview;
 use App\Models\User;
@@ -212,6 +213,17 @@ X: 1'], 'to_path'],
         foreach ($json['data'] as $row) {
             $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT/', $row['updated_at']);
         }
+    }
+
+    public function test_sitemap_lists_signal_learn_more_pages_for_primary_indexable_products(): void
+    {
+        $sig = fn (Product $p, int $id, bool $primary = true) => ProductSignal::create(['product_id' => $p->id, 'mql5_signal_id' => $id, 'is_primary' => $primary]);
+        $sig($this->product(), 1);
+        $sig($this->product(['slug' => 'two', 'name' => 'Two']), 2, false);
+        $sig($this->product(['slug' => 'draft', 'is_active' => false]), 3);
+        $sig($this->product(['slug' => 'noidx', 'robots' => 'noindex']), 4);
+
+        $this->assertSame(['/live-signal-ea/qa-ea'], $this->paths('signal_ranking'));
     }
 
     public function test_sitemap_excludes_unpublished_inactive_and_noindex(): void
