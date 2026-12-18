@@ -16,7 +16,8 @@ class ProductController extends Controller
     {
         $query = Product::query()
             ->where('is_active', true)
-            ->with(['categories', 'setReview', 'eaCategories', 'currencyPairs']);
+            ->with(['categories', 'setReview', 'eaCategories', 'currencyPairs'])
+            ->withExists(['signals as has_primary_signal' => fn ($q) => $q->where('is_primary', true)]);
 
         if ($this->param($request, 'ea_category') !== '') {
             $query->whereHas('eaCategories', fn ($q) => $q->where('slug', $this->param($request, 'ea_category'))->where('is_active', true));
@@ -75,6 +76,7 @@ class ProductController extends Controller
             ->when(! $preview, fn ($q) => $q->where('is_active', true))
             ->where('slug', $slug)
             ->with(['categories', 'setReview', 'eaCategories', 'currencyPairs'])
+            ->withExists(['signals as has_primary_signal' => fn ($q) => $q->where('is_primary', true)])
             ->firstOrFail();
 
         return new ProductResource($product);

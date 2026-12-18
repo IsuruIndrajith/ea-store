@@ -82,6 +82,7 @@ class ProductResource extends JsonResource
             'meta_title' => Mql5Scrub::clean($this->meta_title),
             'meta_description' => Mql5Scrub::clean($this->meta_description),
             'robots' => $this->robots,
+            'live_signal_url' => $this->has_primary_signal ? '/live-signal-ea/'.$this->slug : null,
             'og_image' => self::ogImageUrl($this->og_image),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'features' => Mql5Scrub::clean($this->features ?? []),

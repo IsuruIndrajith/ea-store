@@ -207,4 +207,19 @@ class SignalRankingsTest extends TestCase
             ->assertSuccessful()->callTableAction('refresh', $s);
         $this->assertSame(145, $s->fresh()->trades);
     }
+
+    public function test_detail_exposes_product_robots(): void
+    {
+        $this->sig('seo-ea')->product->update(['robots' => 'noindex,follow']);
+        $this->getJson('/api/signal-rankings/seo-ea')->assertOk()->assertJsonPath('data.product.robots', 'noindex,follow');
+    }
+
+    public function test_product_live_signal_url_only_with_primary_signal(): void
+    {
+        $this->sig('with-sig');
+        Product::create(['slug' => 'no-sig', 'name' => 'n', 'version' => 'v1', 'platform' => 'MT5', 'market' => 'X', 'price_cents' => 100, 'sale_price_cents' => 100, 'is_active' => true]);
+        $this->getJson('/api/products/with-sig')->assertOk()->assertJsonPath('data.live_signal_url', '/live-signal-ea/with-sig');
+        $this->getJson('/api/products/no-sig')->assertOk()->assertJsonPath('data.live_signal_url', null);
+        $this->getJson('/api/products')->assertOk()->assertJsonFragment(['live_signal_url' => '/live-signal-ea/with-sig']);
+    }
 }
