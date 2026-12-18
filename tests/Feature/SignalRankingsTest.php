@@ -80,7 +80,7 @@ class SignalRankingsTest extends TestCase
         $this->assertSame(145, $d['trades']);
         $this->assertSame(1229.02, $d['equity']);
         $this->assertSame('USD', $d['currency']);
-        $this->assertSame([0, 1, 1, 2, 18, 15, 13, 16, 19, 24, 32, 42, 42, 41, 49, 55, 58, 56, 56, 0], $d['curve']);
+        $this->assertSame([1, 1, 2, 18, 15, 13, 16, 19, 24, 32, 42, 42, 41, 49, 55, 58, 56, 56], $d['curve']);
     }
 
     public function test_refresh_stores_values_and_failure_keeps_old(): void

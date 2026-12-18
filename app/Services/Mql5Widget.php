@@ -55,8 +55,13 @@ class Mql5Widget
             $out['currency'] = $m[2];
         }
         if (preg_match('~type="hidden"\s+value="([\d,\s]+)"~', $html, $m)) {
-            $out['curve'] = array_map('intval', array_filter(array_map('trim', explode(',', $m[1])), fn ($v) => $v !== ''));
-            $out['curve'] = array_values($out['curve']);
+            // Like the widget JS: first value is a baseline offset, trailing zeros are padding, at most 19 points.
+            $pts = array_map('intval', array_values(array_filter(array_map('trim', explode(',', $m[1])), fn ($v) => $v !== '')));
+            array_shift($pts);
+            while ($pts && end($pts) === 0) {
+                array_pop($pts);
+            }
+            $out['curve'] = array_slice($pts, 0, 19);
         }
 
         return $out;
