@@ -7,6 +7,7 @@ use App\Models\Bundle;
 use App\Models\CurrencyPair;
 use App\Models\EaCategory;
 use App\Models\Product;
+use App\Models\ProductSignal;
 use App\Models\SetReview;
 use Illuminate\Http\JsonResponse;
 
@@ -29,6 +30,11 @@ class SitemapController extends Controller
         }
         foreach (Bundle::where('is_published', true)->where('robots', 'index')->whereIn('type', ['bundle', 'membership'])->get(['slug', 'type', 'updated_at']) as $b) {
             $add($b->type, ($b->type === 'bundle' ? '/ea-bundles/' : '/memberships/').$enc($b->slug), $b->updated_at);
+        }
+
+        // Learn-more pages: same rule as the rankings API (primary signal, active product) plus the product's robots.
+        foreach (ProductSignal::where('is_primary', true)->whereHas('product', fn ($q) => $q->where('is_active', true)->where('robots', 'index'))->with('product:id,slug')->get() as $s) {
+            $add('signal_ranking', '/live-signal-ea/'.$enc($s->product->slug), $s->updated_at);
         }
 
         // Listings are indexed even when empty (OQ4); the date follows the newest active product.
