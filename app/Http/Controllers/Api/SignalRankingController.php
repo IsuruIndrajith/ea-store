@@ -43,6 +43,9 @@ class SignalRankingController extends Controller
             'sharpe' => $s->sharpe, 'trades_per_week' => $s->trades_per_week, 'avg_holding_hours' => $s->avg_holding_hours,
             'long_pct' => $s->long_pct, 'symbols' => $s->symbols, 'monthly_returns' => $s->monthly_returns,
             'equity' => $s->equity, 'currency' => $s->currency,
+            'growth_history' => $s->growth_history, 'profit' => $s->profit, 'balance' => $s->balance,
+            'initial_deposit' => $s->initial_deposit, 'deposits' => $s->deposits, 'withdrawals' => $s->withdrawals,
+            'algo_trading_pct' => $s->algo_trading_pct, 'max_deposit_load_pct' => $s->max_deposit_load_pct, 'trading_activity_pct' => $s->trading_activity_pct,
             'score_breakdown' => array_map(fn ($v) => (int) round($v * 100), $s->scoreParts()),
         ];
         $row['product'] += array_intersect_key($p, array_flip(['robots', 'buy_url', 'price', 'sale_price', 'is_purchasable', 'platform', 'market']));
