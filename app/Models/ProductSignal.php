@@ -8,15 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ProductSignal extends Model
 {
     /** Fields editors type in; changing one stamps stats_updated_at. */
-    public const EDITOR_FIELDS = ['monthly_gain_pct', 'max_drawdown_pct', 'profit_factor', 'recovery_factor', 'win_rate_pct', 'sharpe', 'weeks', 'trades_per_week', 'avg_holding_hours', 'long_pct', 'symbols', 'monthly_returns'];
+    public const EDITOR_FIELDS = ['monthly_gain_pct', 'max_drawdown_pct', 'profit_factor', 'recovery_factor', 'win_rate_pct', 'sharpe', 'weeks', 'trades_per_week', 'avg_holding_hours', 'long_pct', 'symbols', 'monthly_returns', 'growth_history', 'profit', 'balance', 'initial_deposit', 'deposits', 'withdrawals', 'algo_trading_pct', 'max_deposit_load_pct', 'trading_activity_pct'];
 
     protected $guarded = [];
 
     protected function casts(): array
     {
-        $floats = array_fill_keys(['growth_pct', 'equity', 'monthly_gain_pct', 'max_drawdown_pct', 'profit_factor', 'recovery_factor', 'win_rate_pct', 'sharpe', 'trades_per_week', 'avg_holding_hours', 'long_pct'], 'float');
+        $floats = array_fill_keys(['growth_pct', 'equity', 'monthly_gain_pct', 'max_drawdown_pct', 'profit_factor', 'recovery_factor', 'win_rate_pct', 'sharpe', 'trades_per_week', 'avg_holding_hours', 'long_pct', 'profit', 'balance', 'initial_deposit', 'deposits', 'withdrawals', 'algo_trading_pct', 'max_deposit_load_pct', 'trading_activity_pct'], 'float');
 
-        return $floats + ['is_primary' => 'boolean', 'curve' => 'array', 'symbols' => 'array', 'monthly_returns' => 'array', 'widget_fetched_at' => 'datetime', 'stats_updated_at' => 'datetime'];
+        return $floats + ['is_primary' => 'boolean', 'curve' => 'array', 'growth_history' => 'array', 'symbols' => 'array', 'monthly_returns' => 'array', 'widget_fetched_at' => 'datetime', 'stats_updated_at' => 'datetime'];
     }
 
     protected static function booted(): void
