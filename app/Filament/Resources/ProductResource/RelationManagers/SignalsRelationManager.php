@@ -103,6 +103,8 @@ class SignalsRelationManager extends RelationManager
                     Notification::make()->title('Import failed, nothing was changed')->body(e($e->getMessage()))->danger()->persistent()->send();
 
                     return;
+                } finally {
+                    $data['csv']->delete(); // the history is private: do not leave it in livewire-tmp
                 }
                 $trades = $stats['trade_count'];
                 unset($stats['trade_count']);

@@ -11,6 +11,7 @@ use App\Services\PositionsCsv;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use InvalidArgumentException;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -47,6 +48,11 @@ class SignalHistoryImportTest extends TestCase
     private function import(ProductSignal $s, string $csv, string $name = 'h.csv')
     {
         return $this->manager($s)->callTableAction('import_history', $s, ['csv' => UploadedFile::fake()->createWithContent($name, $csv)]);
+    }
+
+    private function assertNoTempUploads(): void
+    {
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles(FileUploadConfiguration::path()));
     }
 
     public function test_maths_with_deposit_withdrawal_and_equal_timestamps(): void
@@ -106,6 +112,7 @@ class SignalHistoryImportTest extends TestCase
 
         $this->import($s, $csv)->assertHasNoTableActionErrors()->assertNotified('Import failed, nothing was changed');
         $this->assertSame($before, $s->fresh()->getAttributes());
+        $this->assertNoTempUploads();
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
@@ -123,6 +130,18 @@ class SignalHistoryImportTest extends TestCase
         $this->assertSame([25.0, 135.0, 100.0, 90.0, 80.0], [$s->profit, $s->balance, $s->initial_deposit, $s->deposits, $s->withdrawals]);
         $this->assertSame([34.0, 9, 50.0, 5.0], [$s->growth_pct, $s->trades, $s->equity, $s->max_drawdown_pct]);
         $this->assertNotNull($s->stats_updated_at);
+        $this->assertNoTempUploads();
+    }
+
+    public function test_retry_after_rejected_file_works(): void
+    {
+        $s = $this->signal();
+
+        $this->import($s, 'nope')->assertNotified('Import failed, nothing was changed')
+            ->callTableAction('import_history', $s, ['csv' => UploadedFile::fake()->createWithContent('h.csv', self::fixture())])
+            ->assertHasNoTableActionErrors()->assertNotified('History imported');
+        $this->assertCount(5, $s->fresh()->growth_history);
+        $this->assertNoTempUploads();
     }
 
     public function test_reimport_of_same_file_restamps_stats_updated_at(): void
