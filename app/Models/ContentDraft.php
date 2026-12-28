@@ -149,6 +149,7 @@ class ContentDraft extends Model
             $live->slug = $slug;
         }
 
+        $live->prepareForPublish();
         if ($missing = $live->missingForPublish()) {
             throw new \DomainException('Cannot publish draft. Missing: '.implode(', ', $missing).'.');
         }

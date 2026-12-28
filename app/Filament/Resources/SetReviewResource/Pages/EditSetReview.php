@@ -19,6 +19,12 @@ class EditSetReview extends EditRecord
         return $this->workflowActions();
     }
 
+    /** A screenshot from ea-hub that was copied to the store, so the upload field can show it. */
+    private static function isEditable(mixed $img): bool
+    {
+        return is_array($img) && ($img['section'] ?? null) === 'set_file' && str_starts_with($img['url'] ?? '', '/images/eas/');
+    }
+
     // ─── Flatten content JSON into virtual form fields ────────────────────────
 
     protected function mutateFormDataBeforeFill(array $data): array
@@ -50,8 +56,10 @@ class EditSetReview extends EditRecord
         $data['load_set_steps'] = $ct['load_set_steps'] ?? [];
         $data['faqs'] = $ct['faqs'] ?? [];
 
-        // Editor screenshots: content.editor_images [{url, alt_text}] -> repeater rows
-        $data['editor_images'] = collect($ct['editor_images'] ?? [])
+        // All set-file screenshots, the editor's own first, then those from ea-hub -> repeater rows
+        $mine = collect($ct['editor_images'] ?? []);
+        $data['editor_images'] = $mine
+            ->concat(collect(is_array($ct['images'] ?? null) ? $ct['images'] : [])->filter(self::isEditable(...))->whereNotIn('url', $mine->pluck('url')))
             ->map(fn ($img) => ['file' => preg_replace('#^/images/eas/#', '', $img['url'] ?? ''), 'alt_text' => $img['alt_text'] ?? ''])
             ->values()->all();
 
@@ -103,6 +111,10 @@ class EditSetReview extends EditRecord
                 ->filter(fn ($row) => ! empty($row['file']))
                 ->map(fn ($row) => ['url' => '/images/eas/'.ltrim($row['file'], '/'), 'alt_text' => $row['alt_text'] ?? ''])
                 ->values()->all();
+            // The ea-hub screenshots were part of the list: what the editor kept is in editor_images now.
+            if (is_array($ct['images'] ?? null)) {
+                $ct['images'] = array_values(array_filter($ct['images'], fn ($i) => ! self::isEditable($i)));
+            }
             unset($data['editor_images']);
         }
 

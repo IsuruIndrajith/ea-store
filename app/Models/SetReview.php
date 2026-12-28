@@ -28,6 +28,7 @@ class SetReview extends Model
             'Linked product not published' => fn (self $s) => $s->product_id !== null
                 && $s->product()->value('status') !== Product::PUBLISHED,
             'Risk disclaimer' => 'content.risk_disclaimer',
+            'Working copy of every picture (one still points to ea-hub: replace it)' => fn (self $s) => $s->hasHubPicture('content'),
         ];
     }
 
