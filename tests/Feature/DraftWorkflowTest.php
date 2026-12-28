@@ -276,12 +276,12 @@ class DraftWorkflowTest extends TestCase
             $p->transitionTo('published', $admin);
             $this->fail('should be blocked');
         } catch (\DomainException $e) {
-            $this->assertSame('Cannot publish. Missing: SEO title, Meta description, EA ID (SKU).', $e->getMessage());
+            $this->assertSame('Cannot publish. Missing: SEO title, Meta description.', $e->getMessage());
         }
         $this->assertSame('in_review', $p->fresh()->status);
 
         $p->update(['meta_title' => 'T']);
-        $this->expectExceptionMessage('Cannot publish. Missing: Meta description, EA ID (SKU).');
+        $this->expectExceptionMessage('Cannot publish. Missing: Meta description.');
         $p->fresh()->transitionTo('published', $admin);
     }
 

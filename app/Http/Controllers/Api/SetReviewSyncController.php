@@ -59,7 +59,7 @@ class SetReviewSyncController extends Controller
         // content.images is editor-owned once the draft row holds some: the hub's gallery is dropped (initial gallery only).
         $storedEditorImages = $setReview?->content['editor_images'] ?? null;
         $storedImages = $setReview?->status !== SetReview::PUBLISHED ? ($setReview?->content['images'] ?? []) : [];
-        if ($storedImages && is_array($data['content'] ?? null)) {
+        if (($storedImages || $storedEditorImages) && is_array($data['content'] ?? null)) {
             unset($data['content']['images']);
         }
 

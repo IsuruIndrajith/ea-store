@@ -39,6 +39,17 @@ trait HasPublishWorkflow
             ->keys()->all();
     }
 
+    /** Fill what the store can work out itself, just before the publish gate. */
+    public function prepareForPublish(): void {}
+
+    /** True when a picture in $column could not be copied and still points to ea-hub, where visitors cannot load it. */
+    protected function hasHubPicture(string $column): bool
+    {
+        $hub = rtrim((string) config('services.hub.url'), '/');
+
+        return $hub !== '' && str_contains((string) json_encode($this->{$column}, JSON_UNESCAPED_SLASHES), $hub.'/storage/');
+    }
+
     /** The only place status changes. Admin-only, enforced here and not in the UI. */
     public function transitionTo(string $to, ?User $by): void
     {
@@ -48,8 +59,11 @@ trait HasPublishWorkflow
         if (! in_array($to, self::TRANSITIONS[$this->status] ?? [], true)) {
             throw new \DomainException("Cannot move from {$this->status} to {$to}.");
         }
-        if ($to === self::PUBLISHED && ($missing = $this->missingForPublish())) {
-            throw new \DomainException('Cannot publish. Missing: '.implode(', ', $missing).'.');
+        if ($to === self::PUBLISHED) {
+            $this->prepareForPublish();
+            if ($missing = $this->missingForPublish()) {
+                throw new \DomainException('Cannot publish. Missing: '.implode(', ', $missing).'.');
+            }
         }
         $this->update(['status' => $to]);
     }

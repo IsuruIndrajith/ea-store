@@ -171,16 +171,15 @@ class ProductSkuTest extends TestCase
     public function test_ac7_publish_guard(): void
     {
         $admin = $this->admin();
-        $p = $this->product(['status' => 'in_review']);
-        $this->edit($p)->callAction('publish')->assertNotified('Cannot publish. Missing: EA ID (SKU).');
-        $this->assertSame('in_review', $p->fresh()->status);
-
         $q = $this->product(['status' => 'in_review', 'meta_title' => '']);
-        $this->edit($q)->callAction('publish')->assertNotified('Cannot publish. Missing: SEO title, EA ID (SKU).');
+        $this->edit($q)->callAction('publish')->assertNotified('Cannot publish. Missing: SEO title.');
+        $this->assertSame(['in_review', null], [$q->fresh()->status, $q->fresh()->sku]);
 
-        config(['sku.required_for_publish' => false]);
-        $p->transitionTo('published', $admin);
-        $this->assertSame('published', $p->fresh()->status);
+        // An empty EA ID gets the next free one, and a later save keeps it.
+        $this->product(['sku' => 'T10EA-0041']);
+        $p = $this->product(['status' => 'in_review']);
+        $this->edit($p)->callAction('publish')->assertFormSet(['sku' => 'T10EA-0042'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['published', 'T10EA-0042'], [$p->fresh()->status, $p->fresh()->sku]);
     }
 
     public function test_ac8_table_column_searchable(): void
@@ -196,7 +195,7 @@ class ProductSkuTest extends TestCase
     public function test_ac9_helper_text(): void
     {
         $this->admin();
-        $this->edit($this->product())->assertSee('Public EA ID shown on the product page and in search data. Format T10EA-0001. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Locked once the EA has been published.');
+        $this->edit($this->product())->assertSee('Public EA ID shown on the product page and in search data. Format T10EA-0001. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Left empty, it gets the next free ID when you publish. Locked once the EA has been published.');
     }
 
     private function backfillData(): array

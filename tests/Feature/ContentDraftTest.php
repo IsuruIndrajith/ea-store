@@ -259,15 +259,8 @@ class ContentDraftTest extends TestCase
         $this->assertSame('pending', ContentDraft::first()->status);
 
         $q = Product::create(['slug' => 'nosku', 'name' => 'N', 'version' => 'v', 'platform' => 'MT5', 'market' => 'X', 'price_cents' => 1, 'sale_price_cents' => 1, 'meta_title' => 'T', 'meta_description' => 'D']);
-        config(['sku.required_for_publish' => true]);
-        try {
-            $q->transitionTo('published', $this->admin());
-            $this->fail('gate');
-        } catch (\DomainException $e) {
-            $this->assertSame('Cannot publish. Missing: EA ID (SKU).', $e->getMessage());
-        }
         $q->update(['meta_title' => '', 'slug' => ' ']);
-        $this->expectExceptionMessage('SEO title, Slug, EA ID (SKU)');
+        $this->expectExceptionMessage('SEO title, Slug.');
         $q->fresh()->transitionTo('published', $this->admin());
     }
 

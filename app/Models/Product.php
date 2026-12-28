@@ -25,7 +25,14 @@ class Product extends Model
     protected function publishRequirements(): array
     {
         return ['SEO title' => 'meta_title', 'Meta description' => 'meta_description', 'Slug' => 'slug']
-            + (config('sku.required_for_publish') ? ['EA ID (SKU)' => 'sku'] : []);
+            + (config('sku.required_for_publish') ? ['EA ID (SKU)' => 'sku'] : [])
+            + ['Working copy of every picture (one still points to ea-hub: replace it)' => fn (self $p) => $p->hasHubPicture('extended')];
+    }
+
+    /** An empty EA ID gets the next free number. */
+    public function prepareForPublish(): void
+    {
+        $this->sku ??= self::nextSku();
     }
 
     /** Trim + uppercase; empty becomes null. */
