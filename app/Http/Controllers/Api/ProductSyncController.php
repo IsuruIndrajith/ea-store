@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Redirect;
 use App\Models\SetReview;
 use App\Services\HubImageLocalizer;
+use App\Services\Mql5Widget;
 use App\Services\TaxonomySync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -159,6 +160,8 @@ class ProductSyncController extends Controller
                 $p->signals()->where('mql5_signal_id', $ids->first())->first()->update(['is_primary' => true]);
             }
         });
+        // First figures right away, after the hub has its answer; signals:refresh keeps them up to date.
+        dispatch(fn () => $p->signals()->whereNull('widget_fetched_at')->get()->each(fn ($s) => app(Mql5Widget::class)->refresh($s)))->afterResponse();
     }
 
     /** A set review sent before its product has product_id NULL: attach it once the product exists (same external_id or hub slug). */

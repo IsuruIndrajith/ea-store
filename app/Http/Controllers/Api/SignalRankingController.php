@@ -43,6 +43,9 @@ class SignalRankingController extends Controller
             'sharpe' => $s->sharpe, 'trades_per_week' => $s->trades_per_week, 'avg_holding_hours' => $s->avg_holding_hours,
             'long_pct' => $s->long_pct, 'symbols' => $s->symbols, 'monthly_returns' => $s->monthly_returns,
             'equity' => $s->equity, 'currency' => $s->currency,
+            'growth_history' => $s->growth_history, 'profit' => $s->profit, 'balance' => $s->balance,
+            'initial_deposit' => $s->initial_deposit, 'deposits' => $s->deposits, 'withdrawals' => $s->withdrawals,
+            'algo_trading_pct' => $s->algo_trading_pct, 'max_deposit_load_pct' => $s->max_deposit_load_pct, 'trading_activity_pct' => $s->trading_activity_pct,
             'score_breakdown' => array_map(fn ($v) => (int) round($v * 100), $s->scoreParts()),
         ];
         $row['product'] += array_intersect_key($p, array_flip(['robots', 'buy_url', 'price', 'sale_price', 'is_purchasable', 'platform', 'market']));
@@ -60,7 +63,12 @@ class SignalRankingController extends Controller
     private function order(Collection $rows, string $sort): Collection
     {
         [$col, $dir] = self::SORTS[$sort];
-        $val = fn (ProductSignal $s) => $col === 'score' ? $s->score() : $s->{$col};
+        $val = fn (ProductSignal $s) => match ($col) {
+            'score' => $s->score(),
+            'monthly_gain_pct' => $s->monthlyGain(),
+            'weeks' => $s->daysInHistory(),
+            default => $s->{$col},
+        };
 
         return $rows->sort(function (ProductSignal $a, ProductSignal $b) use ($val, $dir) {
             [$x, $y] = [$val($a), $val($b)];
@@ -79,9 +87,9 @@ class SignalRankingController extends Controller
         return [
             'rank' => $rank,
             'product' => ['slug' => $p->slug, 'name' => $p->name, 'version' => $p->version, 'thumbnail_url' => ProductResource::absUrl($p->thumbnail_url), 'url' => '/product/'.$p->slug],
-            'score' => $s->score(), 'growth_pct' => $s->growth_pct, 'monthly_gain_pct' => $s->monthly_gain_pct,
+            'score' => $s->score(), 'growth_pct' => $s->growth_pct, 'monthly_gain_pct' => $s->monthlyGain(),
             'max_drawdown_pct' => $s->max_drawdown_pct, 'profit_factor' => $s->profit_factor, 'recovery_factor' => $s->recovery_factor,
-            'win_rate_pct' => $s->win_rate_pct, 'weeks' => $s->weeks, 'trades' => $s->trades, 'curve' => $s->curve,
+            'win_rate_pct' => $s->win_rate_pct, 'weeks' => $s->weeks, 'days' => $s->daysInHistory(), 'trades' => $s->trades, 'curve' => $s->curve,
             'updated_at' => $s->widget_fetched_at?->toIso8601String(), 'stats_updated_at' => $s->stats_updated_at?->toIso8601String(),
         ];
     }

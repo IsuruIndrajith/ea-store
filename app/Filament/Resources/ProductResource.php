@@ -111,7 +111,7 @@ class ProductResource extends Resource
                                 : null)
                             ->hintColor('warning')
                             ->helperText(fn (Get $get) => 'Public URL: '.rtrim((string) config('services.frontend_url'), '/').'/product/'.$get('slug')
-                                .'. Lowercase letters, numbers and hyphens. Editing locks it against ea-hub overwrites.'),
+                                .'. Lowercase letters, numbers and hyphens. Resending from ea-hub never changes it.'),
                         TextInput::make('version')->label('Version')->required()->maxLength(50)
                             ->helperText('EA version shown on the product page, e.g. v2.1. A new version from ea-hub waits in the draft until you publish it.'),
                         TextInput::make('sku')->label('EA ID (SKU)')->maxLength(32)
@@ -120,7 +120,7 @@ class ProductResource extends Resource
                             ->dehydrated(fn (?Product $record) => ! $record?->skuLocked())
                             ->hint(fn (?Product $record) => $record?->skuLocked() ? 'Locked: this EA has been published.' : null)
                             ->placeholder(Product::formatSku(1))
-                            ->helperText('Public EA ID shown on the product page and in search data. Format '.Product::formatSku(1).'. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Locked once the EA has been published.')
+                            ->helperText('Public EA ID shown on the product page and in search data. Format '.Product::formatSku(1).'. Not the ea-hub link (external_id) and not the bestforextool checkout product/variation ID. Left empty, it gets the next free ID when you publish. Locked once the EA has been published.')
                             ->suffixAction(FormAction::make('suggestSku')->label('Suggest next ID')->icon('heroicon-o-sparkles')
                                 ->visible(fn (?Product $record) => ! $record?->skuLocked())
                                 ->action(function (Set $set) {
@@ -133,11 +133,11 @@ class ProductResource extends Resource
                         TextInput::make('meta_title')->label('SEO title')->maxLength(255)->live(debounce: 300)
                             ->hint(fn (?string $state) => mb_strlen((string) $state).' / 60')
                             ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 60 ? 'warning' : 'gray')
-                            ->helperText("Shown in Google. ' | Top10EA' is added automatically. 60 characters is the target (soft limit). Editing locks it against ea-hub overwrites."),
+                            ->helperText("Shown in Google. ' | Top10EA' is added automatically. 60 characters is the target (soft limit). Resending from ea-hub replaces it."),
                         Textarea::make('meta_description')->label('Meta description')->rows(3)->live(debounce: 300)
                             ->hint(fn (?string $state) => mb_strlen((string) $state).' / 160')
                             ->hintColor(fn (?string $state) => mb_strlen((string) $state) > 160 ? 'warning' : 'gray')
-                            ->helperText('160 characters is the target (soft limit). Editing locks it against ea-hub overwrites.'),
+                            ->helperText('160 characters is the target (soft limit). Resending from ea-hub replaces it.'),
                         Select::make('robots')->options(['index' => 'Index', 'noindex' => 'Noindex'])->default('index')->required()->selectablePlaceholder(false)
                             ->helperText('Noindex removes this page from Google and the sitemap.'),
                         FileUpload::make('og_image')->label('Share image')->image()->imageEditor()->imageEditorAspectRatios([null, '16:9', '4:3', '1:1'])->disk('ea_images')
@@ -161,7 +161,7 @@ class ProductResource extends Resource
                     ->schema([
                         MarkdownEditor::make('description_md')
                             ->label('Product Description (Markdown)')
-                            ->helperText('Use the image button (📎) to upload images. They save to /images/eas/{slug}/content/ automatically.')
+                            ->helperText('Use the image button (📎) to upload images. They save to /images/eas/{slug}/content/ automatically. Resending from ea-hub replaces this text.')
                             ->fileAttachmentsDisk('ea_images')
                             ->fileAttachmentsDirectory(fn ($record) => $record?->slug.'/content')
                             ->columnSpanFull(),

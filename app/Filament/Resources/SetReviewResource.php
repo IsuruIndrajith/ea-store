@@ -104,7 +104,7 @@ class SetReviewResource extends Resource
                     ->schema([
                         Repeater::make('editor_images')
                             ->label('Set-file screenshots')
-                            ->helperText('Your own screenshots, shown on the page before the ea-hub images. They are never overwritten when ea-hub resends the review.')
+                            ->helperText('Every picture under "Set File Screenshots" on the page, the ones from ea-hub included. Once saved here, this list is yours: resending from ea-hub does not change it, so add new screenshots here.')
                             ->schema([
                                 FileUpload::make('file')
                                     ->label('Image')
