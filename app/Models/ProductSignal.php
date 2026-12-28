@@ -38,6 +38,44 @@ class ProductSignal extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * Age of the track record at the last widget refresh, so it always matches growth_pct.
+     * shortcut: without an imported history it counts on from the last edit, so weeks must be updated with the other figures; store a start date if that is forgotten.
+     */
+    public function daysInHistory(): ?int
+    {
+        $history = $this->growth_history ?? [];
+        $start = $history[0][1] ?? null;
+        if ($start !== null) {
+            $end = max(strtotime(end($history)[1]), $this->widget_fetched_at?->timestamp ?? 0);
+
+            return max(0, intdiv($end - strtotime($start), 86400));
+        }
+        if ($this->weeks === null) {
+            return null;
+        }
+        $since = $this->widget_fetched_at && $this->stats_updated_at ? $this->widget_fetched_at->timestamp - $this->stats_updated_at->timestamp : 0;
+
+        return $this->weeks * 7 + intdiv(max(0, $since), 86400);
+    }
+
+    /**
+     * Average month since the start, null under 30 days. The typed value only counts while growth or age is unknown:
+     * editors tend to copy MQL5's "Monthly growth", which is the last month and not an average.
+     */
+    public function monthlyGain(): ?float
+    {
+        $days = $this->daysInHistory();
+        if ($this->growth_pct === null || $days === null) {
+            return $this->monthly_gain_pct;
+        }
+        if ($days < 30 || $this->growth_pct <= -100) {
+            return null;
+        }
+
+        return round(((1 + $this->growth_pct / 100) ** (30.4375 / $days) - 1) * 100, 2);
+    }
+
     private static function clamp(?float $v): float
     {
         return $v === null ? 0.0 : max(0.0, min(1.0, $v));
@@ -47,7 +85,8 @@ class ProductSignal extends Model
     public function scoreParts(): array
     {
         $dd = $this->max_drawdown_pct;
-        $gain = $this->monthly_gain_pct;
+        $gain = $this->monthlyGain();
+        $days = $this->daysInHistory();
         $ratio = $gain === null || $dd === null ? null : ($dd > 0 ? $gain / $dd : ($gain > 0 ? 1.0 : 0.0));
         $months = collect($this->monthly_returns ?? [])->flatMap(fn ($m) => (array) $m)->filter(fn ($v) => is_numeric($v));
 
@@ -56,7 +95,7 @@ class ProductSignal extends Model
             'drawdown' => $dd === null ? 0.0 : self::clamp(1 - min($dd / 50, 1)),
             'profit_factor' => $this->profit_factor === null ? 0.0 : self::clamp(($this->profit_factor - 1) / 2),
             'recovery_factor' => $this->recovery_factor === null ? 0.0 : self::clamp($this->recovery_factor / 10),
-            'track_record' => $this->weeks === null ? 0.0 : self::clamp($this->weeks / 104),
+            'track_record' => $days === null ? 0.0 : self::clamp($days / 728),
             'consistency' => $months->isEmpty() ? 0.0 : $months->filter(fn ($v) => $v > 0)->count() / $months->count(),
         ];
     }
