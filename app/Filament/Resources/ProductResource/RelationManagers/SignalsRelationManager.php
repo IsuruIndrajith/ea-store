@@ -37,15 +37,16 @@ class SignalsRelationManager extends RelationManager
                     $months = collect($record?->monthly_returns ?? [])->flatMap(fn ($m) => array_values((array) $m))->filter(fn ($v) => is_numeric($v));
                     $total = $months->isEmpty() ? '-' : round(($months->reduce(fn ($g, $v) => $g * (1 + $v / 100), 1) - 1) * 100, 2).'%';
 
-                    return 'Growth % (auto): '.($record?->growth_pct === null ? '-' : $record->growth_pct.'%').'. Monthly returns compounded: '.$total.'.';
+                    return 'Growth % (auto): '.($record?->growth_pct === null ? '-' : $record->growth_pct.'%').'. Monthly returns compounded: '.$total
+                        .'. Shown on the site: monthly gain '.(($gain = $record?->monthlyGain()) === null ? 'n/a' : $gain.'%').', '.($record?->daysInHistory() ?? 'n/a').' days in history.';
                 }),
-            $num('monthly_gain_pct', 'Monthly gain %'),
+            $num('monthly_gain_pct', 'Monthly gain %', 'Average month since the start. Only used while growth or weeks are missing, otherwise the store works it out. "Monthly growth" on MQL5 is only the last month.'),
             $num('max_drawdown_pct', 'Max drawdown %', 'Score needs this or the profit factor.'),
             $num('profit_factor', 'Profit factor'),
             $num('recovery_factor', 'Recovery factor'),
             $num('win_rate_pct', 'Win rate %'),
             $num('sharpe', 'Sharpe ratio'),
-            $num('weeks', 'Weeks of track record')->integer()->minValue(0)->maxValue(100000),
+            $num('weeks', 'Weeks of track record', 'Shown as days in history. Update it each time you edit these figures.')->integer()->minValue(0)->maxValue(100000),
             $num('trades_per_week', 'Trades per week'),
             $num('avg_holding_hours', 'Average holding time (hours)'),
             $num('long_pct', 'Long trades %'),

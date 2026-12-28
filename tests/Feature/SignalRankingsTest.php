@@ -154,6 +154,42 @@ class SignalRankingsTest extends TestCase
         $this->assertSame(3, (new ProductSignal(['profit_factor' => 1.4]))->score()); // .15 * .2, other parts 0
     }
 
+    public function test_days_and_average_monthly_gain(): void
+    {
+        $s = new ProductSignal(['growth_pct' => 1703, 'weeks' => 51]);
+        $this->assertSame(357, $s->daysInHistory());
+        $this->assertSame(27.96, $s->monthlyGain());
+        $s->monthly_gain_pct = 12.5; // a typed value never replaces the calculated average
+        $this->assertSame(27.96, $s->monthlyGain());
+        $this->assertSame(12.5, (new ProductSignal(['monthly_gain_pct' => 12.5, 'weeks' => 51]))->monthlyGain());
+        $this->assertNull((new ProductSignal(['monthly_gain_pct' => 42.69, 'growth_pct' => 103.44, 'weeks' => 1]))->monthlyGain());
+
+        // Weeks keep counting from the edit to the last refresh, never backwards.
+        $s = new ProductSignal(['growth_pct' => 50, 'weeks' => 10, 'stats_updated_at' => '2026-12-01', 'widget_fetched_at' => '2026-12-11']);
+        $this->assertSame(80, $s->daysInHistory());
+        $s->widget_fetched_at = '2026-11-01';
+        $this->assertSame(70, $s->daysInHistory());
+
+        // An imported history knows its own start date.
+        $s = new ProductSignal(['weeks' => 1, 'growth_history' => [[0, '2026-09-24', 0], [9, '2026-12-03', 40]]]);
+        $this->assertSame(70, $s->daysInHistory());
+
+        // Too young, unknown age, or a lost account: no average.
+        $this->assertNull((new ProductSignal(['growth_pct' => 65.6, 'weeks' => 3]))->monthlyGain());
+        $this->assertNull((new ProductSignal(['growth_pct' => 65.6]))->monthlyGain());
+        $this->assertNull((new ProductSignal(['growth_pct' => -100, 'weeks' => 20]))->monthlyGain());
+    }
+
+    public function test_api_sends_days_and_sorts_by_the_calculated_values(): void
+    {
+        $this->sig('slow', ['growth_pct' => 20, 'weeks' => 52]);
+        $this->sig('fast', ['growth_pct' => 90, 'weeks' => 20]);
+        $slugs = fn ($q) => array_column(array_column($this->getJson("/api/signal-rankings?sort=$q")->json('data'), 'product'), 'slug');
+        $this->assertSame(['fast', 'slow'], $slugs('monthly_gain'));
+        $this->assertSame(['slow', 'fast'], $slugs('weeks'));
+        $this->getJson('/api/signal-rankings/slow')->assertJsonPath('data.days', 364)->assertJsonPath('data.monthly_gain_pct', 1.54);
+    }
+
     // ── API ──
     public function test_list_sorts_nulls_last_hides_unpublished_and_has_no_mql5(): void
     {
@@ -204,7 +240,8 @@ class SignalRankingsTest extends TestCase
             '*/widget/signal/7fnq' => Http::response(file_get_contents(base_path('tests/fixtures/mql5_widget.html'))),
         ]);
         Livewire::test(SignalsRelationManager::class, ['ownerRecord' => $s->product, 'pageClass' => EditProduct::class])
-            ->assertSuccessful()->callTableAction('refresh', $s);
+            ->assertSuccessful()->callTableAction('refresh', $s)
+            ->mountTableAction('edit', $s->fresh())->assertSee('Shown on the site: monthly gain n/a, n/a days in history.');
         $this->assertSame(145, $s->fresh()->trades);
     }
 
