@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EaCategoryResource\Pages;
+use App\Filament\Resources\EaCategoryResource\RelationManagers;
 use App\Models\EaCategory;
 use App\Support\ReservedSegments;
 use Closure;
@@ -94,6 +95,11 @@ class EaCategoryResource extends Resource
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
             ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [RelationManagers\ProductsRelationManager::class];
     }
 
     public static function getPages(): array

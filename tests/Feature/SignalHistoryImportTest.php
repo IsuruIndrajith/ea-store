@@ -177,7 +177,7 @@ class SignalHistoryImportTest extends TestCase
         $this->assertSame([], array_diff(self::FIELDS, array_keys($r->json('data'))));
         $this->assertSame([[0, '2026-01-05', 0], [1, '2026-01-10', 10.5]], $r->json('data.growth_history'));
         $this->assertNull($r->json('data.balance'));
-        $this->assertStringNotContainsStringIgnoringCase('mql5', $r->getContent());
+        $this->assertSame(1, substr_count(strtolower($r->getContent()), 'mql5')); // signal_url only
 
         $this->assertSame([], array_intersect(self::FIELDS, array_keys($this->getJson('/api/signal-rankings')->json('data.0'))));
     }

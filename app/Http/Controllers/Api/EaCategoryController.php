@@ -10,8 +10,7 @@ class EaCategoryController extends Controller
 {
     public function index(): JsonResponse
     {
-        $rows = EaCategory::query()
-            ->where('is_active', true)
+        $rows = EaCategory::listed()
             ->with(['parent', 'products' => fn ($q) => $q->where('is_active', true)->select('products.id')])
             ->orderBy('sort_order')->orderBy('id')
             ->get();

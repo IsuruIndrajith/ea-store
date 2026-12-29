@@ -19,7 +19,7 @@ class SetReviewResource extends JsonResource
 
     private function contentWithAbsoluteImages(): mixed
     {
-        $content = $this->content;
+        $content = Mql5Scrub::images($this->content);
         foreach (['images', 'editor_images'] as $key) {
             if (is_array($content) && is_array($content[$key] ?? null)) {
                 foreach ($content[$key] as $i => $img) {
@@ -48,7 +48,6 @@ class SetReviewResource extends JsonResource
             'og_image' => ProductResource::ogImageUrl($this->og_image),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'is_published' => $this->is_published,
-            'content' => $this->contentWithAbsoluteImages(),
-        ]);
+        ]) + ['content' => $this->contentWithAbsoluteImages()];
     }
 }

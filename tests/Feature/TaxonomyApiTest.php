@@ -31,9 +31,9 @@ class TaxonomyApiTest extends TestCase
 
     // ─── P1-AC12 seed ────────────────────────────────────────────────────────
 
-    public function test_ac12_migration_seeds_12_categories_and_6_pairs_once_and_does_not_rename_back(): void
+    public function test_ac12_migration_seeds_13_categories_and_6_pairs_once_and_does_not_rename_back(): void
     {
-        $this->assertSame(12, EaCategory::count());
+        $this->assertSame(13, EaCategory::count());
         $this->assertSame(6, CurrencyPair::count());
         $this->assertSame(EaCategory::where('slug', 'forex-ea')->value('id'), EaCategory::where('slug', 'forex-ea-mt5')->value('parent_id'));
 
@@ -41,7 +41,7 @@ class TaxonomyApiTest extends TestCase
         TaxonomySeed::run();
         Artisan::call('migrate');
 
-        $this->assertSame(12, EaCategory::count());
+        $this->assertSame(13, EaCategory::count());
         $this->assertSame(6, CurrencyPair::count());
         $this->assertDatabaseHas('ea_categories', ['slug' => 'source-code', 'name' => 'Source Code EA', 'is_active' => false]);
     }
