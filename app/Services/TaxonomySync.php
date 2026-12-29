@@ -57,7 +57,9 @@ class TaxonomySync
 
                 return $row->id;
             });
-            $product->eaCategories()->sync($ids->all());
+            // ea-hub does not know the best sellers: a resend must not untick them.
+            $keep = $product->eaCategories()->where('slug', EaCategory::BEST_SELLING)->pluck('ea_categories.id');
+            $product->eaCategories()->sync($ids->merge($keep)->unique()->all());
         }
 
         if (array_key_exists('currency_pairs', $data)) {

@@ -62,7 +62,7 @@ class HomepageRedesignApiTest extends TestCase
         $this->assertNull(Product::where('slug', 'z')->first()->published_at);
     }
 
-    public function test_mql5_scrub_in_product_and_set_review_output_with_db_unchanged(): void
+    public function test_article_text_keeps_mql5_links_while_plain_fields_and_vendor_button_are_scrubbed(): void
     {
         $m = 'https://www.mql5.com/en/market/product/1';
         $p = $this->product('m', [
@@ -82,28 +82,23 @@ class HomepageRedesignApiTest extends TestCase
         $before = Product::find($p->id)->getAttributes();
         $beforeSr = SetReview::first()->getAttributes();
 
-        foreach (['/api/products/m', '/api/products?per_page=5'] as $url) {
-            $json = $this->getJson($url)->assertOk()->getContent();
-            $this->assertStringNotContainsString('www.mql5.com', $json);
-            $this->assertStringNotContainsString('https:\/\/mql5.com\/x', $json);
-        }
         $d = $this->getJson('/api/products/m')->json('data');
         $this->assertNull($d['vendor_url']);
         $this->assertNull($d['myfxbook_link']);
-        $this->assertNull($d['thumbnail_url']);
         $this->assertNull($d['extended']['images'][0]['url']);
+        $this->assertNull($d['thumbnail_url']);
         $this->assertSame('s', $d['short_description']);
+        $this->assertStringNotContainsString('mql5.com', $d['meta_title'].$d['meta_description']);
+        $this->assertSame("[e]($m)", $d['extended']['description_md']);
         $this->assertSame(['f', 'ok'], $d['features']);
-        $this->assertStringContainsString('See the page and', $d['description']);
+        $this->assertStringContainsString("See [the page]($m) and $m now.", $d['description']);
         $this->assertStringContainsString('https://notmql5.com/a', $d['description']);
         $this->assertStringContainsString('https://mql5.com.evil.example/b', $d['description']);
 
-        foreach (['/api/set-reviews/m-set', '/api/set-reviews'] as $url) {
-            $json = $this->getJson($url)->assertOk()->getContent();
-            $this->assertStringNotContainsString('mql5.com', $json);
-        }
         $sr = $this->getJson('/api/set-reviews/m-set')->json('data');
-        $this->assertSame('i text', $sr['content']['intro']);
+        $this->assertSame(['intro' => "[i]($m) text", 'links' => [$m]], $sr['content']);
+        $this->assertSame("[i]($m) text", $d['set_review_data']['intro']);
+        $this->assertStringNotContainsString('mql5.com', $sr['h1'].$sr['meta_description']);
         $this->assertNull($sr['thumbnail_url']);
 
         $this->assertSame($before, Product::find($p->id)->getAttributes());

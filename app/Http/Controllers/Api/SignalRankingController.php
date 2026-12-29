@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
-/** Public live-signal rankings: published products, primary signal only, no MQL5 identifiers or links in the output. */
+/** Public live-signal rankings: published products, primary signal only. The only MQL5 link is the detail page's signal_url. */
 class SignalRankingController extends Controller
 {
     /** sort name => [column or 'score', direction]. Unknown sort gives 422. */
@@ -50,7 +50,7 @@ class SignalRankingController extends Controller
         ];
         $row['product'] += array_intersect_key($p, array_flip(['robots', 'buy_url', 'price', 'sale_price', 'is_purchasable', 'platform', 'market']));
 
-        return response()->json(Mql5Scrub::clean(['data' => $row]));
+        return response()->json(['data' => Mql5Scrub::clean($row) + ['signal_url' => 'https://www.mql5.com/en/signals/'.$s->mql5_signal_id]]);
     }
 
     private function eligible()

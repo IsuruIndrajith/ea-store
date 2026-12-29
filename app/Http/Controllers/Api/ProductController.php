@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
+use App\Models\EaCategory;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
@@ -41,6 +43,11 @@ class ProductController extends Controller
         } elseif ($sort === 'newest') {
             $query->orderByRaw('COALESCE(published_at, created_at) desc')->orderByDesc('id');
         } else {
+            if ($cat = $this->param($request, 'ea_category')) {
+                // Order set by hand in the admin; equal positions fall through to "popular".
+                $query->orderBy(DB::table('ea_category_product')->select('position')->whereColumn('product_id', 'products.id')
+                    ->where('ea_category_id', EaCategory::where('slug', $cat)->value('id')));
+            }
             $query->orderByDesc('reviews')->orderBy('id');
         }
 

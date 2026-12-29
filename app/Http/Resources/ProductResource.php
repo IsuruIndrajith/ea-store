@@ -6,6 +6,7 @@ use App\Services\CheckoutUrlBuilder;
 use App\Support\Mql5Scrub;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 
 class ProductResource extends JsonResource
@@ -75,7 +76,7 @@ class ProductResource extends JsonResource
             'rating' => (float) $this->rating,
             'reviews' => $this->reviews,
             'hue' => $this->hue,
-            'description' => Mql5Scrub::clean($this->description),
+            'description' => $this->description,
             'short_description' => Mql5Scrub::clean($this->short_description
                 ?? $this->extended['short_description']
                 ?? null),
@@ -86,15 +87,20 @@ class ProductResource extends JsonResource
             'og_image' => self::ogImageUrl($this->og_image),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'features' => Mql5Scrub::clean($this->features ?? []),
+            // Shown as a button next to Buy: never sends a buyer to the MQL5 shop.
             'vendor_url' => Mql5Scrub::clean($this->vendor_url),
             'myfxbook_link' => Mql5Scrub::clean($this->myfxbook_link),
             'buy_url' => app(CheckoutUrlBuilder::class)->build($this->checkout_product_id, $this->checkout_variation_id, $this->slug, 'product_page'),
-            'extended' => self::fixExtendedImages(Mql5Scrub::clean($this->extended)),
+            'extended' => self::fixExtendedImages($this->extended === null ? null : array_replace(
+                Mql5Scrub::clean($this->extended),
+                // Only these two are shown as Markdown; the rest is printed as it is.
+                Arr::only($this->extended, ['description_md', 'faqs']),
+            )),
             // set_review_data: prefer the dedicated set_reviews table, fall back to legacy column
             'set_review_data' => $this->whenLoaded('setReview', function () {
                 $sr = $this->setReview;
                 if (! $sr) {
-                    return Mql5Scrub::clean($this->set_review_data);
+                    return Mql5Scrub::images($this->set_review_data);
                 }
                 // A draft or in-review set review is not public, content included.
                 if (! $sr->is_published) {
@@ -102,14 +108,14 @@ class ProductResource extends JsonResource
                 }
                 // Merge the top-level SEO fields into the content array so the
                 // existing SetReviewTab component receives one flat object.
-                $content = $sr->content ?? [];
+                $content = Mql5Scrub::images($sr->content ?? []);
                 $content['recommended_slug'] = $sr->slug;
-                $content['suggested_h1'] = $sr->h1;
+                $content['suggested_h1'] = Mql5Scrub::clean($sr->h1);
                 $content['focus_keyword'] = $sr->focus_keyword;
-                $content['meta_description'] = $sr->meta_description;
+                $content['meta_description'] = Mql5Scrub::clean($sr->meta_description);
 
-                return Mql5Scrub::clean($content);
-            }, fn () => Mql5Scrub::clean($this->set_review_data)),
+                return $content;
+            }, fn () => Mql5Scrub::images($this->set_review_data)),
             'set_review_slug' => $this->whenLoaded('setReview', fn () => $this->setReview?->is_published ? $this->setReview->slug : null),
             'is_purchasable' => $this->is_active
                 && $this->price_cents > 0

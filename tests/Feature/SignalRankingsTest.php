@@ -223,7 +223,7 @@ class SignalRankingsTest extends TestCase
         $this->assertSame(2, $r->json('data.rank'));
         $this->assertSame(['return_vs_drawdown', 'drawdown', 'profit_factor', 'recovery_factor', 'track_record', 'consistency'], array_keys($r->json('data.score_breakdown')));
         $this->assertArrayHasKey('buy_url', $r->json('data.product'));
-        $this->assertStringNotContainsStringIgnoringCase('mql5', $r->getContent());
+        $this->assertSame('https://www.mql5.com/en/signals/'.crc32('low'), $r->json('data.signal_url'));
         $this->getJson('/api/signal-rankings/hidden')->assertNotFound();
         $this->getJson('/api/signal-rankings/nosig')->assertNotFound();
         $this->getJson('/api/signal-rankings/nope')->assertNotFound();
